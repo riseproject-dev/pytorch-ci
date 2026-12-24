@@ -37,16 +37,31 @@ gh run view "$id" --json jobs --jq '[.jobs[]
 python3 tools/aggregate_test_times.py --pytorch pytorch --compare actual.json
 ```
 
+## Skipping tests
+
+List them, with a reason, in `tools/riscv_skips.toml`: single tests by exact node
+id, or whole files. A pytest plugin (`tools/riscv_skips.py`) skips them. Entries
+which match no test give a warning on the shard that ran their file.
+
+To see what failed in a run:
+
+    gh run download <run-id> -D reports -p '*-test-*'
+    python3 tools/summarize_test_reports.py reports --skips tools/riscv_skips.toml
+
 ## Known issues
 
 - The estimates of `aggregate_test_times.py` only cover testcases. Job setup,
   Python startup and the C++ and other steps of `test.sh` on shards 1 and 2 come on
   top; `--compare` shows how much.
-- A test process that crashes or times out writes no report, so `test-times.json`
-  misses the tests that ran before the crash.
+- A test process that crashes or times out writes no report, not even for the
+  tests that passed before. Crashes are only in the logs, and `test-times.json`
+  misses those tests.
+- `python test_custom_ops.py` and `test_custom_backend.py` (shard 2) run with
+  unittest, and the C++ tests are binaries: `riscv_skips.toml` does not cover them.
 
 ## Runs
 
 | Date | Run | Purpose | Result |
 | --- | --- | --- | --- |
 | 2026-12-24 | 51628109887 | Probe the RVV label | Passed, picked up in about 1 min |
+| 2026-12-24 | 51628475124 | Build, then shard 3 on RVV (no skip list yet) | Running |

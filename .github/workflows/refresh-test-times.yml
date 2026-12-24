@@ -97,7 +97,7 @@ jobs:
       - name: Recompute the exclusion list
         id: exclusions
         run: |
-          # Informational: the list lives in ci.yml's TESTS_TO_EXCLUDE and is
+          # Informational: the list lives in tools/riscv_skips.toml and is
           # updated by hand from this output, so a shrinking list is a visible,
           # reviewable event rather than a silent coverage change.
           python3 tools/aggregate_test_times.py \
@@ -141,7 +141,7 @@ jobs:
             `run_test.py` uses these per-file timings to balance the test shards.
             Check the job summary for the per-shard estimates and for the
             exclusion list this data implies — if that list has shrunk,
-            `TESTS_TO_EXCLUDE` in `ci.yml` can be relaxed to re-enable tests.
+            `tools/riscv_skips.toml` can be relaxed to re-enable tests.
 
             A sane diff moves times by ~10%. A ~10x swing means the truncated-report
             filter in `tools/aggregate_test_times.py` has regressed.

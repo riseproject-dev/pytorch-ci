@@ -1,0 +1,27 @@
+# Tests that are not run on riscv64. See tools/riscv_skips.py.
+#
+# Skip individual tests. They show up as skipped, with the reason, in the test
+# reports. Each entry is an exact pytest node id, as printed after "FAILED
+# CONSISTENTLY" in the CI logs and by tools/summarize_test_reports.py: no
+# wildcards, and one entry per device/dtype variant. Only tests that run with
+# pytest can be listed, not C++ tests nor the custom ops and backend tests.
+#
+#   [[skip]]
+#   reason = "Why, with a link to the issue if there is one"
+#   tests = [
+#     "test/test_foo.py::TestFooCPU::test_bar_cpu_float32",
+#   ]
+#
+# Exclude whole test files, named as run_test.py names them. They are not run at
+# all, so prefer [[skip]] unless the file crashes, hangs or takes too long.
+#
+#   [[exclude]]
+#   reason = "Why"
+#   files = ["inductor/test_foo"]
+#
+# Files that were considered for exclusion before, when a shard had to fit in 5h:
+# functorch/test_ops, functorch/test_vmap, inductor/test_aot_inductor_arrayref,
+# inductor/test_compile_subprocess, inductor/test_torchinductor,
+# inductor/test_torchinductor_dynamic_shapes, test_decomp, test_meta,
+# test_ops_fwd_gradients, test_ops_gradients, test_proxy_tensor, test_sparse,
+# test_transformers
