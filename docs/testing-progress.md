@@ -64,4 +64,4 @@ To see what failed in a run:
 | Date | Run | Purpose | Result |
 | --- | --- | --- | --- |
 | 2026-12-24 | 51628109887 | Probe the RVV label | Passed, picked up in about 1 min |
-| 2026-12-24 | 51628475124 | Build, then shard 3 on RVV (no skip list yet) | Running |
+| 2026-12-24 | 51628475124 | Build, then shard 3 on RVV | Failed in checkout: GitHub HTTP 429. Added a retry |

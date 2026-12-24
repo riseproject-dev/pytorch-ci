@@ -23,6 +23,29 @@ runs:
   using: composite
   steps:
     - name: Checkout PyTorch Repository at ${{ inputs.ref }}
+      id: checkout
+      continue-on-error: true # retried below
+      uses: pytorch/test-infra/.github/actions/checkout@main
+      with:
+        repository: pytorch/pytorch
+        ref: ${{ inputs.ref }}
+        fetch-depth: 0
+        single-branch: true
+        fetch-tags: false
+        submodules: ${{ inputs.submodules }}
+        show-progress: false
+        filter: ${{ case(inputs.merge-branch != '', '', 'tree:0') }} # treeless iff we are not merging a branch
+        submodules-filter: 'tree:0' # treeless
+        path: pytorch
+
+    # GitHub sometimes rate limits the fetches (HTTP 429)
+    - name: Wait before retrying the checkout
+      if: steps.checkout.outcome == 'failure'
+      shell: bash
+      run: sleep $((120 + RANDOM % 180)) # spread the shards out
+
+    - name: Retry checkout of PyTorch Repository at ${{ inputs.ref }}
+      if: steps.checkout.outcome == 'failure'
       uses: pytorch/test-infra/.github/actions/checkout@main
       with:
         repository: pytorch/pytorch
