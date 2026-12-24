@@ -276,20 +276,6 @@ jobs:
       TEST_CONFIG: default
       SHARD_NUMBER: ${{ matrix.shard }}
       NUM_TEST_SHARDS: 10
-      # TESTS_TO_EXCLUDE: >-
-      #   functorch/test_ops
-      #   functorch/test_vmap
-      #   inductor/test_aot_inductor_arrayref
-      #   inductor/test_compile_subprocess
-      #   inductor/test_torchinductor
-      #   inductor/test_torchinductor_dynamic_shapes
-      #   test_decomp
-      #   test_meta
-      #   test_ops_fwd_gradients
-      #   test_ops_gradients
-      #   test_proxy_tensor
-      #   test_sparse
-      #   test_transformers
     steps:
       - name: Checkout pytorch-ci
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -321,6 +307,15 @@ jobs:
           # times with RISC-V file times yields incoherent estimates.
           rm -f pytorch/.additional_ci_files/test-class-times.json
 
+      # Both files go where the wheel is installed, so that any pytest process can
+      # load the plugin whatever its working directory and PYTHONPATH.
+      - name: Install RISC-V test skips
+        run: |
+          python3 tools/riscv_skips.py --pytorch pytorch >> "${GITHUB_ENV}" # TESTS_TO_EXCLUDE
+          cp tools/riscv_skips.py tools/riscv_skips.toml \
+            "$(python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+          echo "PYTEST_PLUGINS=riscv_skips" >> "${GITHUB_ENV}"
+
       - name: Test
         id: test
         env:
@@ -345,6 +340,14 @@ jobs:
         working-directory: pytorch
         run: |
           cat test/**/*_toprint.log || true
+
+      - name: Report stale RISC-V test skips
+        if: always() && steps.test.conclusion
+        run: |
+          if [[ -f pytorch/test/test-reports/riscv-skips.log ]]; then
+            sort -u pytorch/test/test-reports/riscv-skips.log | \
+              sed -n 's/^stale\t/::warning::riscv_skips.toml: no such test, stale: /p'
+          fi
 
       - name: Store PyTorch Test Artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
