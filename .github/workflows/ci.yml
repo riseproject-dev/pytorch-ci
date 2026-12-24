@@ -20,10 +20,6 @@ on:
         description: Skip the build and test the one from this ci.yml run (must be the same ref)
         required: false
         type: string
-      probe-only:
-        description: Only check access to the RVV test runners, skip build and tests
-        required: false
-        type: boolean
 
 run-name: CI - ${{ inputs.ref }}
 
@@ -48,38 +44,7 @@ env:
   SCCACHE_ENDPOINT: https://s3.fr-par.scw.cloud
 
 jobs:
-  # Cheap check that the RVV test runners pick up jobs, and what they offer.
-  probe:
-    name: probe ubuntu-24.04-riscv-rvv
-    if: ${{ inputs.probe-only }}
-    runs-on: ubuntu-24.04-riscv-rvv
-    timeout-minutes: 15
-    permissions: {}
-    env:
-      # Not needed here, keep the cache credentials out of this job
-      AWS_ACCESS_KEY_ID: ""
-      AWS_SECRET_ACCESS_KEY: ""
-    steps:
-      - name: Describe the machine
-        shell: bash --noprofile --norc -xo pipefail {0} # keep going on failure
-        run: |
-          uname -a
-          nproc
-          free -h
-          df -h / "${GITHUB_WORKSPACE}"
-          grep -m1 '^isa' /proc/cpuinfo
-          grep -m1 -E '^(uarch|model name)' /proc/cpuinfo
-          python3 --version
-          docker version
-          docker info --format '{{.Driver}} cpus={{.NCPU}} mem={{.MemTotal}}'
-          for url in https://ghcr.io/v2/ https://pypi.riseproject.dev/simple/ https://download.pytorch.org/whl/ https://ossci-metrics.s3.amazonaws.com/disabled-tests-condensed.json; do
-            curl -sS -o /dev/null -m 20 -w "%{http_code} ${url}\n" "${url}"
-          done
-      - name: Require the vector extension
-        run: grep -m1 '^isa' /proc/cpuinfo | grep -E 'rv64[a-z]*v|_zve64d'
-
   docker-builds:
-    if: ${{ !inputs.probe-only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 360 # 6h
     permissions:

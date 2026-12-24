@@ -9,7 +9,7 @@ Pinned PyTorch ref: `refs/tags/trunk/b8d5de89be9232ac3e9822602cddff76b3621070`
 ## Milestones
 
 - [x] M0: `testing` branch, pinned PyTorch ref
-- [x] M1: runner access (probe job in `ci.yml`)
+- [x] M1: runner access
 - [ ] M2: tests running on RVV, even if red
 - [ ] M3: green build and tests, twice
 - [ ] M4: shard balancing (`tools/aggregate_test_times.py`)
