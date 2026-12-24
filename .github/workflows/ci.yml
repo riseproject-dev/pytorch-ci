@@ -11,6 +11,15 @@ on:
         description: Run tests
         required: false
         type: boolean
+      shards:
+        description: Test shards to run, as a JSON list
+        required: false
+        type: string
+        default: "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]"
+      build-run-id:
+        description: Skip the build and test the one from this ci.yml run (must be the same ref)
+        required: false
+        type: string
       probe-only:
         description: Only check access to the RVV test runners, skip build and tests
         required: false
@@ -126,6 +135,7 @@ jobs:
 
   build:
     name: linux-noble-riscv64-py3.12
+    if: ${{ !inputs.build-run-id }}
     runs-on: ubuntu-24.04-riscv
     timeout-minutes: 1440 # 24h
     needs:
@@ -221,18 +231,6 @@ jobs:
           END_TIME=$(date +%s)
           echo "build_time=$((END_TIME - START_TIME))" >> "$GITHUB_OUTPUT"
 
-      # build.sh runs tools/stats/export_test_times.py, which downloads x86 test
-      # timings from test-infra. Replace them with timings measured on RISC-V.
-      - name: Install RISC-V test timings
-        if: steps.build.outcome != 'skipped'
-        run: |
-          mkdir -p pytorch/.additional_ci_files
-          cp test-times.json pytorch/.additional_ci_files/test-times.json
-          # We have no RISC-V class-level data, and get_duration() only trusts
-          # class times when *every* class in a file is known -- mixing x86 class
-          # times with RISC-V file times yields incoherent estimates.
-          rm -f pytorch/.additional_ci_files/test-class-times.json
-
       - name: Store PyTorch Build Artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.build.outcome != 'skipped'
@@ -250,13 +248,21 @@ jobs:
 
   test:
     name: linux-noble-riscv64-py3.12
-    if: ${{ inputs.enable-tests }}
-    runs-on: ubuntu-24.04-riscv
+    # The build is skipped, not successful, when reusing one with build-run-id
+    if: >-
+      ${{ !cancelled() && inputs.enable-tests
+          && needs.docker-builds.result == 'success'
+          && (needs.build.result == 'success' || (inputs.build-run-id && needs.build.result == 'skipped')) }}
+    runs-on: ubuntu-24.04-riscv-rvv
+    permissions:
+      contents: read
+      packages: read
+      actions: read # download artifacts from another run
     timeout-minutes: 1440 # 24h
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: ${{ fromJSON(inputs.shards) }}
     needs:
       - docker-builds
       - build
@@ -300,6 +306,20 @@ jobs:
         with:
           name: ${{ env.BUILD_ENVIRONMENT }}
           path: pytorch
+          run-id: ${{ inputs.build-run-id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      # build.sh runs tools/stats/export_test_times.py, which downloads x86 test
+      # timings from test-infra. Replace them with timings measured on RISC-V. Done
+      # here rather than in the build so that a reused build gets current timings.
+      - name: Install RISC-V test timings
+        run: |
+          mkdir -p pytorch/.additional_ci_files
+          cp test-times.json pytorch/.additional_ci_files/test-times.json
+          # We have no RISC-V class-level data, and get_duration() only trusts
+          # class times when *every* class in a file is known -- mixing x86 class
+          # times with RISC-V file times yields incoherent estimates.
+          rm -f pytorch/.additional_ci_files/test-class-times.json
 
       - name: Test
         id: test
