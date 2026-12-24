@@ -24,24 +24,26 @@ jobs:
               (echo "github.event.client_payload.payload.after should not be all zeroes"; exit 1)
             echo "sha=${{ github.event.client_payload.payload.after }}" >> $GITHUB_OUTPUT
             echo "ref=${{ github.event.client_payload.payload.ref }}" >> $GITHUB_OUTPUT
-            if ${{ startsWith(github.event.client_payload.payload.ref, 'refs/tags/trunk/') && github.event.client_payload.payload.base_ref == 'refs/heads/main' }}; then
-              # It's a push to refs/heads/main
-              echo "should-run-ci=true" >> $GITHUB_OUTPUT
+            if false; then
+              # first empty branch
+            # elif ${{ startsWith(github.event.client_payload.payload.ref, 'refs/tags/trunk/') && github.event.client_payload.payload.base_ref == 'refs/heads/main' }}; then
+            #   # It's a push to refs/heads/main
+            #   echo "should-run-ci=true" >> $GITHUB_OUTPUT
             # elif ${{ startsWith(github.event.client_payload.payload.ref, 'refs/tags/ciflow/trunk/') }}; then
             #   # It's a push to a pull request
             #   echo "should-run-ci=true" >> $GITHUB_OUTPUT
-            elif ${{ startsWith(github.event.client_payload.payload.ref, 'refs/tags/ciflow/docker/') }}; then
-              # It's a `ciflow/docker` label; changes in .ci/docker
-              echo "should-run-ci=true" >> $GITHUB_OUTPUT
+            # elif ${{ startsWith(github.event.client_payload.payload.ref, 'refs/tags/ciflow/docker/') }}; then
+            #   # It's a `ciflow/docker` label; changes in .ci/docker
+            #   echo "should-run-ci=true" >> $GITHUB_OUTPUT
             elif ${{ startsWith(github.event.client_payload.payload.ref, 'refs/tags/ciflow/riscv64/') }}; then
               # It's a `ciflow/riscv64` label
               echo "should-run-ci=true" >> $GITHUB_OUTPUT
             elif [[ "${{ github.event.client_payload.payload.ref }}" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]]; then
               # It's a `v*.*.*(-rc*)?` release tag
               echo "should-run-manywheel=true" >> $GITHUB_OUTPUT
-            elif ${{ startsWith(github.event.client_payload.payload.ref, 'refs/tags/ciflow/binaries/') || startsWith(github.event.client_payload.payload.ref, 'refs/tags/ciflow/binaries_wheel/') }}; then
-              # It's a `ciflow/binaries` label
-              echo "should-run-manywheel=true" >> $GITHUB_OUTPUT
+            # elif ${{ startsWith(github.event.client_payload.payload.ref, 'refs/tags/ciflow/binaries/') || startsWith(github.event.client_payload.payload.ref, 'refs/tags/ciflow/binaries_wheel/') }}; then
+            #   # It's a `ciflow/binaries` label
+            #   echo "should-run-manywheel=true" >> $GITHUB_OUTPUT
             fi
           fi
 
