@@ -26,10 +26,24 @@ Dispatch `ci.yml` on `testing` with `enable-tests=true`. `shards` picks a subset
 and `build-run-id` reuses the build of an earlier run of the same ref (kept 14
 days). A new dispatch for a ref cancels the one in progress for that ref.
 
+To check the estimates for a run against its job durations, using the
+`test-times.json` and `TESTS_TO_EXCLUDE` (as `--exclude`) of that run:
+
+```sh
+gh run view "$id" --json jobs --jq '[.jobs[]
+  | select(.conclusion == "success" or .conclusion == "failure")
+  | {key: (.name | capture("riscv64-py3.12 \\((?<n>[0-9]+)\\)$").n),
+     value: ((.completedAt | fromdate) - (.startedAt | fromdate))}] | from_entries' > actual.json
+python3 tools/aggregate_test_times.py --pytorch pytorch --compare actual.json
+```
+
 ## Known issues
 
-- `aggregate_test_times.py` treats every file as serial when estimating shards;
-  `run_test.py` runs most of them 3 at a time. Estimates are about 2.8x too high.
+- The estimates of `aggregate_test_times.py` only cover testcases. Job setup,
+  Python startup and the C++ and other steps of `test.sh` on shards 1 and 2 come on
+  top; `--compare` shows how much.
+- A test process that crashes or times out writes no report, so `test-times.json`
+  misses the tests that ran before the crash.
 
 ## Runs
 
