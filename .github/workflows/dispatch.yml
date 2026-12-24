@@ -25,7 +25,7 @@ jobs:
             echo "sha=${{ github.event.client_payload.payload.after }}" >> $GITHUB_OUTPUT
             echo "ref=${{ github.event.client_payload.payload.ref }}" >> $GITHUB_OUTPUT
             if false; then
-              # first empty branch
+              false # first empty branch
             # elif ${{ startsWith(github.event.client_payload.payload.ref, 'refs/tags/trunk/') && github.event.client_payload.payload.base_ref == 'refs/heads/main' }}; then
             #   # It's a push to refs/heads/main
             #   echo "should-run-ci=true" >> $GITHUB_OUTPUT
