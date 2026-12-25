@@ -78,4 +78,4 @@ To see what failed in a run:
 | 2026-12-24 | 51628109887 | Probe the RVV label | Passed, picked up in about 1 min |
 | 2026-12-24 | 51628475124 | Build, then shard 3 on RVV | Failed in checkout: GitHub HTTP 429 |
 | 2026-12-24 | 51631141269 | Build, then shard 3 on RVV | Build 1h48m. Shard 3: 11h53m (estimate was 4.3h), 195 test-file runs, 8 tests failed in 7 files, skipped with reasons |
-| 2026-12-25 | 51748515266 | Other nine shards, build of 51631141269 | Running |
+| 2026-12-25 | 51748515266 | Other nine shards, build of 51631141269 | 1, 4 and 8 running. 2, 5, 6, 7, 9 and 10 lost at about 15:23 UTC: their K1 machines dropped off the network together. No reports, partial log for 7 only. To be re-run with "re-run failed jobs" when the run ends |
