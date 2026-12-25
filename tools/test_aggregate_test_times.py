@@ -7,6 +7,8 @@ run_test.py.
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -128,6 +130,38 @@ class AggregateTest(TmpDirTest):
         self.report("1", 1, "test_a", {"serial": 2.0})
         self.assertEqual(self.collect(), {"test_a": 8.0})
 
+    def test_killed_processes_are_read_from_the_log(self) -> None:
+        self.report("1", 1, "test_a", {"slow": 50.0, "last": 3.0}, None)
+        self.report("1", 1, "export.test_b", {"x": 1.0})
+        xml = next(self.root.rglob("test_a-*.xml")).name
+        stored = "Test results will be stored in test-reports/python-pytest/test_a"
+        log = f"""{stored}/test_a-killed.xml
+test_a.py::T::one PASSED [10.5000s] [ 10%]
+test_a.py::T::two some output
+SKIPPED [0.5000s] (no reason) [ 20%]
+test_a.py::T::three ('RERUN', {{'yellow': True}}) [2.0000s] [ 30%]
+test_a.py::T::three XFAIL [1.0000s] [ 30%]
+test_a.py::T::slow Command took >30min, returning 124 (test_a 1/1)
+Got exit code 124
+TIMED OUT: test/test_a.py::T::slow
+Retrying single test...
+{stored}/{xml}
+test_a.py::T::slow PASSED [49.0000s] [100%]
+test_a.py::T::last PASSED [3.0000s] [100%]
+{stored}/test_a-hang.xml
+test_a.py::T::hang Command took >30min, returning 124 (test_a 1/1)
+Got exit code 124
+FAILED CONSISTENTLY: test/test_a.py::T::hang
+"""
+        self.write(f"1/{ENV}-test-1/test_a_1.1_00_.log", log)
+        # Not a finished sub-shard
+        self.write(f"1/{ENV}-test-1/test_a_1.1_01_toprint.log", log.replace("-", "+"))
+        with contextlib.redirect_stderr(io.StringIO()) as stderr:
+            observation = att.aggregate_run(self.root / "1")["test_a"]
+        self.assertEqual(observation, att.Observation(67.0, 5, 1.0))
+        self.assertIn("1 test(s) never finished", stderr.getvalue())
+        self.assertIn("test/test_a.py::T::hang", stderr.getvalue())
+
     def test_scales_up_missing_sub_shards(self) -> None:
         self.report("1", 1, "test_a", {"x": 10.0}, "1.4")
         self.report("1", 2, "test_a", {"y": 12.0}, "3.4")
@@ -187,6 +221,7 @@ class CommandLineTest(TmpDirTest):
         self.write("pt/tools/testing/test_run.py", "ShardedTest = TestRun = str\n")
         self.write("pt/tools/testing/test_selections.py", TEST_SELECTIONS)
         self.write("pt/test/run_test.py", RUN_TEST)
+        self.write("pt/test/test_a.py")
         self.write(
             "times.json", json.dumps({ENV: {"default": {**self.times, "gone": 99.0}}})
         )
@@ -215,6 +250,12 @@ class CommandLineTest(TmpDirTest):
         self.assertEqual(result.returncode, 0, result.stderr)
         # (12/3 + 10 + 1 + 6/3) / 10 shards = 1.7s, budget 0.72s
         self.assertEqual(result.stdout, "test_a test_serial\n")
+
+    def test_sparse_checkout_without_tests(self) -> None:
+        (self.root / "pt/test/test_a.py").unlink()
+        result = self.run_script("--artifacts", ".")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pt has no test files", result.stderr)
 
     def test_estimate_follows_run_test(self) -> None:
         code = (

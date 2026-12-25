@@ -4,7 +4,8 @@
 Upstream PyTorch balances test shards using per-file timings that
 ``test/run_test.py`` reads from ``.additional_ci_files/test-times.json``. 
 
-This script builds the file from our own test-report XMLs instead. Point it at
+This script builds the file from our own test-report XMLs instead, and from the
+logs next to them for pytest processes that were killed before writing one. Point it at
 one or more directories of downloaded ``*-test-*`` artifacts and it emits JSON in
 the exact shape ``load_test_times_from_file`` expects:
 
@@ -49,6 +50,17 @@ MIN_CASE_RATIO = 0.8
 # finished, and a "..._toprint.log" for one that was killed half way.
 SHARD_LOG_RE = re.compile(r"(?P<file>.+)_(?P<shard>\d+)\.(?P<num_shards>\d+)_.*\.log")
 
+# What such a log has of each pytest process: the XML it will write when it ends,
+# and "<test> PASSED [1.2345s] [ 10%]" for each test. Without the time of setup and
+# teardown, which only the XML has.
+REPORT_RE = re.compile(r"Test results will be stored in (\S+\.xml)$")
+RESULT_RE = re.compile(
+    r"\b(PASSED|FAILED|SKIPPED|XFAIL|XPASS|ERROR|RERUN)(?:', \{[^}]*\}\))? "
+    r"\[(\d+\.\d+)s\]"
+)
+TIMEOUT_EXIT_CODE = "Got exit code 124"
+CONSISTENT = "FAILED CONSISTENTLY: "
+
 # Shards on which test.sh runs more than run_test.py (C++ tests, custom ops, ...).
 SHARDS_WITH_OTHER_STEPS = (1, 2)
 
@@ -70,13 +82,18 @@ def load_known_tests(pytorch_root: Path) -> list[str]:
     sys.path.insert(0, str(pytorch_root))
     try:
         from tools.testing.discover_tests import TESTS  # noqa: PLC0415
-
-        return list(TESTS)
     except ImportError as e:
         raise SystemExit(
             f"could not import tools.testing.discover_tests from {pytorch_root}: {e}\n"
             "Pass --pytorch pointing at a pytorch/pytorch checkout."
         ) from e
+    # Without the files, TESTS only has a few hardcoded names, and we would drop
+    # the times of all others.
+    if not any((pytorch_root / "test" / f"{test}.py").is_file() for test in TESTS):
+        raise SystemExit(
+            f"{pytorch_root} has no test files. If it is a sparse checkout, add test/."
+        )
+    return list(TESTS)
 
 
 def sanitize_file_name(file: str) -> str:
@@ -116,6 +133,42 @@ def parse_report(path: Path) -> tuple[float, set[tuple[str | None, ...]]]:
             pass
         cases.add((case.get("file"), case.get("classname"), case.get("name")))
     return total, cases
+
+
+def parse_log(
+    path: Path,
+) -> tuple[dict[tuple[str, str], tuple[float, int]], list[str]]:
+    """Time and number of tests per pytest process, and tests that never finished.
+
+    Processes are identified by the directory and name of their XML. A process that
+    is killed by the time limit or crashes does not write it, but the tests that it
+    completed are done: run_test.py continues after them. The test that was running
+    has no time here. If it passes when retried, that process has it.
+
+    Tests that hit the limit on every attempt are returned separately.
+    """
+    processes: dict[tuple[str, str], tuple[float, int]] = {}
+    never_finished = []
+    process = ("", "")
+    timed_out = False
+    with path.open(errors="replace") as f:
+        for line in f:
+            if match := REPORT_RE.match(line):
+                report = Path(match[1])
+                process = (report.parent.name, report.name)
+                processes[process] = (0.0, 0)
+            elif line.startswith("Got exit code "):
+                timed_out = line.startswith(TIMEOUT_EXIT_CODE)
+            elif line.startswith(CONSISTENT) and timed_out:
+                never_finished.append(line.removeprefix(CONSISTENT).strip())
+            # The summary of failures at the end repeats their times
+            elif process in processes and not line.startswith("FAILED ["):
+                for status, seconds in RESULT_RE.findall(line):
+                    total, count = processes[process]
+                    # A rerun is part of the time of its test, as in the XML
+                    count += status != "RERUN"
+                    processes[process] = (total + float(seconds), count)
+    return processes, never_finished
 
 
 def artifact_name(run_dir: Path, path: Path) -> str:
@@ -170,11 +223,16 @@ def aggregate_run(run_dir: Path) -> dict[str, Observation]:
     upstream does the same), but it counts as one testcase. Otherwise a run with
     many failures would make healthy runs look truncated.
 
+    Processes without a report are taken from the logs, see ``parse_log``. A test
+    that never finishes within the time limit is not counted: it is to be skipped,
+    and as an ordinary time it would be spread over all sub-shards of the file.
+
     For files run under xdist this is the total over the workers, which is what
     ``calculate_shards`` expects: it divides by the number of workers itself.
     """
     times: dict[str, float] = defaultdict(float)
     cases: dict[str, set[tuple[str | None, ...]]] = defaultdict(set)
+    reported: set[tuple[str, str, str]] = set()
 
     for report in run_dir.rglob("*.xml"):
         invoking = report.parent.name
@@ -184,6 +242,28 @@ def aggregate_run(run_dir: Path) -> dict[str, Observation]:
         seconds, report_cases = parse_report(report)
         times[invoking] += seconds
         cases[invoking].update((artifact, *case) for case in report_cases)
+        if report_cases:
+            reported.add((artifact, invoking, report.name))
+
+    never_finished: set[str] = set()
+    for log in run_dir.rglob("*.log"):
+        # finished_coverage does not count the sub-shard of a "_toprint.log" either
+        if not SHARD_LOG_RE.fullmatch(log.name) or log.name.endswith("_toprint.log"):
+            continue
+        artifact = artifact_name(run_dir, log)
+        processes, tests = parse_log(log)
+        never_finished.update(tests)
+        for (invoking, name), (seconds, count) in processes.items():
+            if (artifact, invoking, name) not in reported:
+                times[invoking] += seconds
+                cases[invoking].update((artifact, name, str(i)) for i in range(count))
+    if never_finished:
+        print(
+            f"warning: {run_dir.name}: {len(never_finished)} test(s) never finished "
+            "within the time limit and are not counted, skip them: "
+            f"{' '.join(sorted(never_finished))}",
+            file=sys.stderr,
+        )
 
     # A file whose every report is empty tells us nothing -- a crashed or skipped
     # invocation, not a fast one. Dropping it here keeps it out of the merge
