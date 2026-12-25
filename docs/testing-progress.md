@@ -26,7 +26,7 @@ purpose. Shards can stay queued while K1 machines are free, for example when
 
 ## Running it
 
-Dispatch `ci.yml` on `testing` with `enable-tests=true`. `shards` picks a subset
+Dispatch `ci.yml` on `testing` with `enable-tests=true`. `test-shards` picks a subset
 and `build-run-id` reuses the build of an earlier run of the same ref (kept 14
 days). A new dispatch for a ref cancels the one in progress for that ref.
 

@@ -11,7 +11,7 @@ on:
         description: Run tests
         required: false
         type: boolean
-      shards:
+      test-shards:
         description: Test shards to run, as a JSON list
         required: false
         type: string
@@ -227,7 +227,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(inputs.shards) }}
+        shard: ${{ fromJSON(inputs.test-shards) }}
     needs:
       - docker-builds
       - build
