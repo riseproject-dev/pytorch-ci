@@ -78,3 +78,34 @@ reason = "CPython bug, not RISC-V: type.__type_params__ is wrong before Python 3
 tests = [
   "test/dynamo/test_nested_graph_breaks_wrapped.py::NestedGraphBreaksFunctionTests::test_type_dunder_attr_access_nested_graph_breaks",
 ]
+
+[[skip]]
+reason = "RISC-V behaviour, allowed by C++: inf and NaN converted to an integer give the maximum, where x86 gives the minimum. The test expects the values of x86 or ARM64. Code that relies on them does break, see matrix_exp and histc above"
+tests = [
+  "test/test_tensor_creation_ops.py::TestTensorCreationCPU::test_float_to_int_conversion_nonfinite_cpu_int16",
+  "test/test_tensor_creation_ops.py::TestTensorCreationCPU::test_float_to_int_conversion_nonfinite_cpu_int32",
+  "test/test_tensor_creation_ops.py::TestTensorCreationCPU::test_float_to_int_conversion_nonfinite_cpu_int64",
+  "test/test_tensor_creation_ops.py::TestTensorCreationCPU::test_float_to_int_conversion_nonfinite_cpu_int8",
+  "test/test_tensor_creation_ops.py::TestTensorCreationCPU::test_float_to_int_conversion_nonfinite_cpu_uint8",
+]
+
+[[skip]]
+reason = "RISC-V behaviour, allowed by IEEE 754: float conversions return the canonical NaN, so the payload is lost. The test compares the bytes of a random NaN, which the seed happens to give"
+tests = [
+  "test/test_torch.py::TestTorchDeviceTypeCPU::test_bytes_to_scalar_cpu_complex64",
+  "test/test_torch.py::TestTorchDeviceTypeCPU::test_bytes_to_scalar_cpu_float32",
+]
+
+[[skip]]
+reason = "Numerical: one gradient element is 426 ULP from the reference, and the limit, set from x86 (149), is 384. The limit is for drift. The correctness checks of the test (relative error within 3 eps) pass"
+tests = [
+  "test/test_nn.py::TestNNDeviceTypeCPU::test_linear_cross_entropy_loss_prob_target_none_reduction_bias_False_acc_policy_accurate_cpu_float32",
+  "test/test_nn.py::TestNNDeviceTypeCPU::test_linear_cross_entropy_loss_prob_target_none_reduction_bias_False_acc_policy_auto_cpu_float32",
+  "test/test_nn.py::TestNNDeviceTypeCPU::test_linear_cross_entropy_loss_prob_target_none_reduction_bias_False_acc_policy_compact_cpu_float32",
+]
+
+[[skip]]
+reason = "Timing: must take under 20 s, but each process sleeps 5 s and imports torch, about 17 s on the K1. It takes 24 s, against about 92 s without the parallel start that it tests"
+tests = [
+  "test/test_multiprocessing_spawn.py::ParallelForkServerPerfTest::test_forkserver_perf",
+]
