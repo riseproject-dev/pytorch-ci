@@ -20,6 +20,10 @@ Pinned PyTorch ref: `refs/tags/trunk/b8d5de89be9232ac3e9822602cddff76b3621070`
 `ubuntu-24.04-riscv-rvv`: SpacemiT K1 (X60, RVV 1.0), 8 cores, 16 GB RAM, no
 swap, about 32 GB free disk, Docker 28. Builds stay on `ubuntu-24.04-riscv`.
 
+The runner scheduler allows `riseproject-dev` 40 workers across all pools, on
+purpose. Shards can stay queued while K1 machines are free, for example when
+`python-wheels` is busy. Nothing to fix here, they start when slots free up.
+
 ## Running it
 
 Dispatch `ci.yml` on `testing` with `enable-tests=true`. `shards` picks a subset
