@@ -38,12 +38,14 @@ tests = [
 reason = "RISC-V BUG (heap corruption, abort): float16 histc with 8193 bins overflows to inf in HistogramKernel.cpp, and inf cast to int64 gives INT64_MAX on RISC-V, an out-of-bounds bin. x86 silently counts in the wrong bin"
 tests = [
   "test/test_decomp.py::TestDecompCPU::test_comprehensive_histc_cpu_float16",
+  "test/test_schema_check.py::TestSchemaCheckModeOpInfoCPU::test_schema_correctness_histc_cpu_float16",
 ]
 
 [[skip]]
 reason = "RISC-V gap: torch.cpu.get_capabilities() reports an L1 cache size of 0, which Inductor's C++ GEMM template rejects"
 tests = [
   "test/inductor/test_aot_inductor_arrayref.py::AOTInductorTestABICompatibleCpuWithStackAllocation::test_kernel_profile_every_kernel_has_context_cpu_with_stack_allocation",
+  "test/inductor/test_aot_inductor_arrayref.py::AOTInductorTestABICompatibleCpuWithStackAllocation::test_kernel_profile_template_kernel_cpu_with_stack_allocation",
   "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_addmm_zero_beta_nan_bias_cpu",
   "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_aoti_bmm_unique_identifiers_cpu_float32",
   "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_1_Mdim_192_Kdim_196_Ndim_385_cpu_float32",
@@ -127,4 +129,16 @@ tests = [
 reason = "RISC-V behaviour, allowed by IEEE 754: float conversions return the canonical NaN, so the sign is lost. The test converts the float32 result to float64 before it compares the signs. The result of copysign is right"
 tests = [
   "test/test_binary_ufuncs.py::TestBinaryUfuncsDeviceCPU::test_copysign_cpu_float32_int32",
+]
+
+[[skip]]
+reason = "Needs QNNPACK, which is not in the riscv64 build. Upstream expects this failure on s390x only"
+tests = [
+  "test/export/test_converter.py::TestConverter::test_ts2ep_convert_quantized_model1",
+]
+
+[[skip]]
+reason = "Runs the pyrefly type checker through uvx, which does not finish in 30 min here (probably no riscv64 wheel, so it builds from source). The retries then wait for its lock"
+tests = [
+  "test/spincli/test_spin.py::TestSpin::test_autotype",
 ]
