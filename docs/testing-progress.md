@@ -50,6 +50,11 @@ To see what failed in a run:
 
 ## Known issues
 
+- RISC-V bugs found, to fix upstream: float to int64 casts of NaN and inf give
+  INT64_MAX, where x86 gives INT64_MIN. `matrix_exp` of NaN hangs, and float16
+  `histc` corrupts the heap. The tests are skipped, the bugs are still there.
+- `run_test.py` limits each pytest process to 30 min. On the K1 many pieces exceed
+  it, are killed and continue in a new process. These are not flaky tests.
 - The estimates of `aggregate_test_times.py` only cover testcases. Job setup,
   Python startup and the C++ and other steps of `test.sh` on shards 1 and 2 come on
   top; `--compare` shows how much.
@@ -65,5 +70,5 @@ To see what failed in a run:
 | --- | --- | --- | --- |
 | 2026-12-24 | 51628109887 | Probe the RVV label | Passed, picked up in about 1 min |
 | 2026-12-24 | 51628475124 | Build, then shard 3 on RVV | Failed in checkout: GitHub HTTP 429 |
-| 2026-12-24 | 51631141269 | Build, then shard 3 on RVV | Build 1h48m. Shard 3: 11h53m (estimate was 4.3h), 195 test-file runs, 7 failed. Triage pending |
+| 2026-12-24 | 51631141269 | Build, then shard 3 on RVV | Build 1h48m. Shard 3: 11h53m (estimate was 4.3h), 195 test-file runs, 8 tests failed in 7 files, skipped with reasons |
 | 2026-12-25 | 51748515266 | Other nine shards, build of 51631141269 | Running |

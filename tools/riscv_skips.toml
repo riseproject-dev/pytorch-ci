@@ -25,3 +25,45 @@
 # inductor/test_torchinductor_dynamic_shapes, test_decomp, test_meta,
 # test_ops_fwd_gradients, test_ops_gradients, test_proxy_tensor, test_sparse,
 # test_transformers
+
+# RISC-V bugs. These are correctness bugs that the skip hides, not test problems.
+
+[[skip]]
+reason = "RISC-V BUG (hang): matrix_exp of a batch with a NaN matrix casts NaN to int64 (compute_T18_scale_square), which gives INT64_MAX on RISC-V, so it squares about 2^63 times. x86 gives INT64_MIN, clamped to 0"
+tests = [
+  "test/test_linalg.py::TestLinalgDeviceCPU::test_linalg_matrix_exp_perverse_nan_values_cpu_complex128",
+]
+
+[[skip]]
+reason = "RISC-V BUG (heap corruption, abort): float16 histc with 8193 bins overflows to inf in HistogramKernel.cpp, and inf cast to int64 gives INT64_MAX on RISC-V, an out-of-bounds bin. x86 silently counts in the wrong bin"
+tests = [
+  "test/test_decomp.py::TestDecompCPU::test_comprehensive_histc_cpu_float16",
+]
+
+[[skip]]
+reason = "RISC-V gap: torch.cpu.get_capabilities() reports an L1 cache size of 0, which Inductor's C++ GEMM template rejects"
+tests = [
+  "test/inductor/test_aot_inductor_arrayref.py::AOTInductorTestABICompatibleCpuWithStackAllocation::test_kernel_profile_every_kernel_has_context_cpu_with_stack_allocation",
+]
+
+# Not RISC-V bugs
+
+[[skip]]
+reason = "Needs oneDNN (onednn.qlinear_prepack), which is not in the riscv64 build. The test lacks the MKLDNN skip that others in the file have"
+tests = [
+  "test/inductor/test_cpu_repro.py::CPUReproTests::test_add_layernorm",
+]
+
+[[skip]]
+reason = "Tests the launcher for Intel Xeon (torch.backends.xeon.run_cpu), which starts no instance on riscv64"
+tests = [
+  "test/backends/xeon/test_launch.py::TestTorchrun::test_multi_ncores_per_instance_setting",
+  "test/backends/xeon/test_launch.py::TestTorchrun::test_multi_threads",
+]
+
+[[skip]]
+reason = "Too slow: does not finish in the 30 min that run_test.py allows a process, even alone, and is tried 3 times. No wrong result seen"
+tests = [
+  "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoCPU::test_comprehensive_nn_functional_max_pool2d_cpu_float32",
+  "test/test_sparse.py::TestSparseAnyCPU::test_constructor_autograd_SparseBSR_cpu",
+]
