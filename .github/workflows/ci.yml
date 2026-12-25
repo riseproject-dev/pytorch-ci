@@ -260,6 +260,10 @@ jobs:
           run-id: ${{ inputs.build-run-id || github.run_id }}
           github-token: ${{ github.token }}
 
+      # download-artifact does not restore file permissions, and the C++ tests are executables
+      - name: Restore the executable bit of the test binaries
+        run: chmod -R +x pytorch/build/bin pytorch/build/custom_test_artifacts
+
       # build.sh runs tools/stats/export_test_times.py, which downloads x86 test
       # timings from test-infra. Replace them with timings measured on RISC-V. Done
       # here rather than in the build so that a reused build gets current timings.
@@ -298,6 +302,8 @@ jobs:
         run: |
           # shellcheck disable=SC2046
           python3 -m pip install $(echo dist/*.whl)[opt-einsum]
+          # The riscv64 image has no valgrind (see install_base.sh), but test.sh asks for it
+          sed -i 's/^export VALGRIND=ON$/export VALGRIND=OFF/' .ci/pytorch/test.sh
           .ci/pytorch/test.sh
 
       - name: Print remaining test logs

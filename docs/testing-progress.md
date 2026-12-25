@@ -61,6 +61,8 @@ To see what failed in a run:
   rejects it. About 18 more tests of `test_cpu_select_algorithm.py` should fail for
   this. A fallback in `aten/src/ATen/cpu/Utils.cpp` should fix them all (untested on
   a K1), but `ci.yml` applies no PyTorch patches today.
+- `test.sh` stops when the Python tests fail, so the C++ tests of shards 1 and 2 have
+  never run here. Expect new failures from them once the Python tests are green.
 - `run_test.py` limits each pytest process to 30 min. On the K1 many pieces exceed
   it, are killed and continue in a new process. These are not flaky tests:
   `summarize_test_reports.py` lists them as "cut off".
@@ -82,4 +84,4 @@ To see what failed in a run:
 | 2026-12-24 | 51628109887 | Probe the RVV label | Passed, picked up in about 1 min |
 | 2026-12-24 | 51628475124 | Build, then shard 3 on RVV | Failed in checkout: GitHub HTTP 429 |
 | 2026-12-24 | 51631141269 | Build, then shard 3 on RVV | Build 1h48m. Shard 3: 11h53m (estimate was 4.3h), 195 test-file runs, 8 tests failed in 7 files, skipped with reasons |
-| 2026-12-25 | 51748515266 | Other nine shards, build of 51631141269 | 1, 4 and 8 running. 2, 5, 6, 7, 9 and 10 lost at about 15:23 UTC: their K1 machines dropped off the network together. No reports, partial log for 7 only. To be re-run with "re-run failed jobs" when the run ends |
+| 2026-12-25 | 51748515266 | Other nine shards, build of 51631141269 | 1: 7h49m, 11 tests failed, skipped with reasons, C++ tests not reached. 4 and 8 running. 2, 5, 6, 7, 9 and 10 lost at about 15:23 UTC: their K1 machines dropped off the network together. No reports, partial log for 7 only. To be re-run with "re-run failed jobs" when the run ends |
