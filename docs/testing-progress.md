@@ -57,6 +57,10 @@ To see what failed in a run:
 - RISC-V bugs found, to fix upstream: float to int64 casts of NaN and inf give
   INT64_MAX, where x86 gives INT64_MIN. `matrix_exp` of NaN hangs, and float16
   `histc` corrupts the heap. The tests are skipped, the bugs are still there.
+- RISC-V gap: PyTorch reports an L1 cache size of 0, so Inductor's C++ GEMM template
+  rejects it. About 18 more tests of `test_cpu_select_algorithm.py` should fail for
+  this. A fallback in `aten/src/ATen/cpu/Utils.cpp` should fix them all (untested on
+  a K1), but `ci.yml` applies no PyTorch patches today.
 - `run_test.py` limits each pytest process to 30 min. On the K1 many pieces exceed
   it, are killed and continue in a new process. These are not flaky tests:
   `summarize_test_reports.py` lists them as "cut off".

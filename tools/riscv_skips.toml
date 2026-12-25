@@ -44,6 +44,11 @@ tests = [
 reason = "RISC-V gap: torch.cpu.get_capabilities() reports an L1 cache size of 0, which Inductor's C++ GEMM template rejects"
 tests = [
   "test/inductor/test_aot_inductor_arrayref.py::AOTInductorTestABICompatibleCpuWithStackAllocation::test_kernel_profile_every_kernel_has_context_cpu_with_stack_allocation",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_addmm_zero_beta_nan_bias_cpu",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_aoti_bmm_unique_identifiers_cpu_float32",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_1_Mdim_192_Kdim_196_Ndim_385_cpu_float32",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_1_Mdim_192_Kdim_196_Ndim_84_cpu_float32",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_50_Mdim_192_Kdim_196_Ndim_84_cpu_float32",
 ]
 
 # Not RISC-V bugs
@@ -66,4 +71,10 @@ reason = "Too slow: does not finish in the 30 min that run_test.py allows a proc
 tests = [
   "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoCPU::test_comprehensive_nn_functional_max_pool2d_cpu_float32",
   "test/test_sparse.py::TestSparseAnyCPU::test_constructor_autograd_SparseBSR_cpu",
+]
+
+[[skip]]
+reason = "CPython bug, not RISC-V: type.__type_params__ is wrong before Python 3.12.4, and the image has 3.12.3"
+tests = [
+  "test/dynamo/test_nested_graph_breaks_wrapped.py::NestedGraphBreaksFunctionTests::test_type_dunder_attr_access_nested_graph_breaks",
 ]
