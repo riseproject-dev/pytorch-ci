@@ -54,13 +54,16 @@ To see what failed in a run:
   INT64_MAX, where x86 gives INT64_MIN. `matrix_exp` of NaN hangs, and float16
   `histc` corrupts the heap. The tests are skipped, the bugs are still there.
 - `run_test.py` limits each pytest process to 30 min. On the K1 many pieces exceed
-  it, are killed and continue in a new process. These are not flaky tests.
+  it, are killed and continue in a new process. These are not flaky tests:
+  `summarize_test_reports.py` lists them as "cut off".
 - The estimates of `aggregate_test_times.py` only cover testcases. Job setup,
   Python startup and the C++ and other steps of `test.sh` on shards 1 and 2 come on
   top; `--compare` shows how much.
 - A test process that crashes or times out writes no report, not even for the
-  tests that passed before. Crashes are only in the logs, and `test-times.json`
-  misses those tests.
+  tests that passed before. `aggregate_test_times.py` takes their times from the
+  logs, which lack setup and teardown. It leaves out tests that never finish within
+  the limit, with a warning: skip them. `summarize_test_reports.py` does not count
+  the tests that passed before a crash.
 - `python test_custom_ops.py` and `test_custom_backend.py` (shard 2) run with
   unittest, and the C++ tests are binaries: `riscv_skips.toml` does not cover them.
 

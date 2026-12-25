@@ -10,7 +10,9 @@ PyTorch's ``test/test-reports``:
 
 ``run_test.py`` retries a failure in the same process first, which adds <rerun>
 elements to its <testcase>, then twice in new processes, which adds reports. A
-test failed if none of its attempts passed, and is flaky if one did.
+test failed if none of its attempts passed, and is flaky if one did. It is not
+flaky if the only problem was the time limit of the process, which is for all of its
+tests together: the one that happened to run when it was reached is retried too.
 
 A process that crashes or times out writes no report, so these failures only
 appear in the logs, and the tests that passed before a crash are not counted.
@@ -35,6 +37,8 @@ MAX_MESSAGE = 160
 
 ERROR_LINE = re.compile(r"[A-Za-z_][\w.]*(?:Error|Exception|Exit|Interrupt)\b")
 EXIT_CODE = re.compile(r"Got exit code (-?\d+(?: \(\w+\))?)$")
+TIMED_OUT = "TIMED OUT: "
+TIMEOUT_CODE = "124"
 CONSISTENT = "FAILED CONSISTENTLY: "
 RECOVERED = "The following tests failed and then succeeded when run in a new process"
 
@@ -77,6 +81,7 @@ class Summary:
         self.messages: dict[str, str] = {}
         self.crashes: dict[str, str] = {}
         self.recovered: set[str] = set()
+        self.timed_out: set[str] = set()
         self.incomplete: list[str] = []
         self.skips: dict[str, set[str]] = {"applied": set(), "stale": set()}
 
@@ -109,13 +114,24 @@ class Summary:
     def add_log(self, path: Path, name: str) -> None:
         if path.name.endswith("_toprint.log"):
             self.incomplete.append(f"{name}: still running when the job stopped")
-        code = error = ""
+        code = error = running = ""
+        codes: set[str] = set()  # of the attempts at the current test
         with path.open(errors="replace") as f:
             for line in f:
                 if m := EXIT_CODE.match(line):
                     code = m[1]
+                    if code != "0":
+                        codes.add(code)
+                        continue
+                    if codes == {TIMEOUT_CODE}:
+                        self.timed_out.add(running)
+                    codes.clear()
+                elif line.startswith(TIMED_OUT):
+                    running = line.removeprefix(TIMED_OUT).strip()
                 elif line.startswith(CONSISTENT):
-                    self.crashes[line.removeprefix(CONSISTENT).strip()] = f"exit code {code}"
+                    reason = "timed out" if codes == {TIMEOUT_CODE} else f"exit code {code}"
+                    self.crashes[line.removeprefix(CONSISTENT).strip()] = reason
+                    codes.clear()
                 elif line.startswith("No stepcurrent file found"):
                     self.crashes[path.name] = f"no test ran, exit code {code}: {error}"
                 elif line.startswith(RECOVERED):
@@ -157,8 +173,12 @@ class Summary:
                 (flaky if "passed" in outcomes else failed)[test] = self.messages[test]
         # What the reports already explain is not a crash
         crashed = {t: m for t, m in self.crashes.items() if t not in failed}
+        timed_out = {}
         for test in self.recovered - flaky.keys():
-            flaky[test] = "crashed or timed out, then passed in a new process"
+            if test in self.timed_out:
+                timed_out[test] = "running when its process reached the time limit"
+            else:
+                flaky[test] = "crashed or timed out, then passed in a new process"
         for test in crashed:
             flaky.pop(test, None)
         return {
@@ -167,12 +187,14 @@ class Summary:
                 "failed": len(failed),
                 "crashed": len(crashed),
                 "flaky": len(flaky),
+                "cut off": len(timed_out),
                 "skipped": sum(o == {"skipped"} for o in self.outcomes.values()),
                 "riscv64 skips": len(self.skips["applied"]),
             },
             "failed": self.group(failed),
             "crashed": self.group(crashed),
             "flaky": self.group(flaky),
+            "cut off": self.group(timed_out),
             "incomplete": [clean(name) for name in self.incomplete],
             "stale skips": sorted(clean(t) for t in self.skips["stale"]),
             "unused skips": [clean(t) for t in listed if t not in self.skips["applied"]],
@@ -183,6 +205,7 @@ TITLES = {
     "failed": "Failed consistently",
     "crashed": "Crashed or timed out consistently",
     "flaky": "Flaky (passed when retried)",
+    "cut off": "Cut off by the time limit of the process, then passed (not flaky)",
     "incomplete": "Truncated or unfinished",
     "stale skips": "Stale skips (no such test in the file)",
     "unused skips": "Unused skips (stale, or in a file or shard that is not in these reports)",

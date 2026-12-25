@@ -100,6 +100,33 @@ class TestSummary(unittest.TestCase):
         self.assertEqual(result["stale skips"], ["test/test_a.py::gone"])
         self.assertEqual(result["unused skips"], ["test/test_a.py::gone", "test/test_z.py::y"])
 
+    def test_time_limit_is_not_flaky(self):
+        def attempts(test, *codes):
+            for code in codes:
+                yield f"Got exit code {code}\n"
+                if code == 124:
+                    yield f"TIMED OUT: test/test_a.py::A::{test}\n"
+
+        tests = [f"test/test_a.py::A::{name}" for name in ("slow", "crash", "both")]
+        result = self.summarize(
+            {
+                "test_a_1.1_00_.log": "".join(
+                    [
+                        *attempts("slow", 124, 0),
+                        *attempts("crash", "-11 (SIGSEGV)", 0),
+                        *attempts("both", 124, "-11 (SIGSEGV)", 0),
+                        *attempts("hang", 124, 124, 124),
+                        "FAILED CONSISTENTLY: test/test_a.py::A::hang\n",
+                        "The following tests failed and then succeeded when run in a "
+                        f"new process{tests}\n",
+                    ]
+                )
+            }
+        )
+        self.assertEqual(result["cut off"][0]["tests"], tests[:1])
+        self.assertEqual(result["flaky"][0]["tests"], sorted(tests[1:]))
+        self.assertEqual(result["crashed"][0]["message"], "timed out")
+
     def test_output_is_short_and_inert(self):
         cases = [
             case(f"t{i}{'x' * 999}", fail(message=f"E{chr(65 + i)}: `@user` &lt;b&gt;&#10;z"))
