@@ -65,4 +65,5 @@ To see what failed in a run:
 | --- | --- | --- | --- |
 | 2026-12-24 | 51628109887 | Probe the RVV label | Passed, picked up in about 1 min |
 | 2026-12-24 | 51628475124 | Build, then shard 3 on RVV | Failed in checkout: GitHub HTTP 429 |
-| 2026-12-24 | 51631141269 | Build, then shard 3 on RVV | Running |
+| 2026-12-24 | 51631141269 | Build, then shard 3 on RVV | Build 1h48m. Shard 3: 11h53m (estimate was 4.3h), 195 test-file runs, 7 failed. Triage pending |
+| 2026-12-25 | 51748515266 | Other nine shards, build of 51631141269 | Running |
