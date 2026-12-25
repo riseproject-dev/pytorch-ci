@@ -49,6 +49,20 @@ tests = [
   "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_1_Mdim_192_Kdim_196_Ndim_385_cpu_float32",
   "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_1_Mdim_192_Kdim_196_Ndim_84_cpu_float32",
   "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_50_Mdim_192_Kdim_196_Ndim_84_cpu_float32",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_1_Mdim_192_Kdim_196_Ndim_385_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_1_Mdim_192_Kdim_196_Ndim_385_cpu_float16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_1_Mdim_192_Kdim_196_Ndim_84_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_1_Mdim_192_Kdim_196_Ndim_84_cpu_float16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_50_Mdim_192_Kdim_196_Ndim_385_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_50_Mdim_192_Kdim_196_Ndim_385_cpu_float16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_50_Mdim_192_Kdim_196_Ndim_385_cpu_float32",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_50_Mdim_192_Kdim_196_Ndim_84_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_50_Mdim_192_Kdim_196_Ndim_84_cpu_float16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_embedding_batch_size_384_in_features_196_out_features_384_bias_False_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_embedding_batch_size_384_in_features_196_out_features_384_bias_True_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_indirect_indexing_batch_size_2_in_features_16_seq_lens_128_out_features_32_bias_True_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_permute_batch_size_1_in_features_16_image_size_18_out_features_32_bias_False_has_non_epilogue_users_False_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmDynamicShapesCPU::test_linear_with_embedding_dynamic_shapes_batch_size_384_in_features_196_out_features_384_bias_False_cpu_bfloat16",
 ]
 
 # Not RISC-V bugs
@@ -69,7 +83,6 @@ tests = [
 [[skip]]
 reason = "Too slow: does not finish in the 30 min that run_test.py allows a process, even alone, and is tried 3 times. No wrong result seen"
 tests = [
-  "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoCPU::test_comprehensive_nn_functional_max_pool2d_cpu_float32",
   "test/test_sparse.py::TestSparseAnyCPU::test_constructor_autograd_SparseBSR_cpu",
 ]
 
@@ -108,4 +121,10 @@ tests = [
 reason = "Timing: must take under 20 s, but each process sleeps 5 s and imports torch, about 17 s on the K1. It takes 24 s, against about 92 s without the parallel start that it tests"
 tests = [
   "test/test_multiprocessing_spawn.py::ParallelForkServerPerfTest::test_forkserver_perf",
+]
+
+[[skip]]
+reason = "RISC-V behaviour, allowed by IEEE 754: float conversions return the canonical NaN, so the sign is lost. The test converts the float32 result to float64 before it compares the signs. The result of copysign is right"
+tests = [
+  "test/test_binary_ufuncs.py::TestBinaryUfuncsDeviceCPU::test_copysign_cpu_float32_int32",
 ]

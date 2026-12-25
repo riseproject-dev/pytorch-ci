@@ -304,6 +304,8 @@ jobs:
           python3 -m pip install $(echo dist/*.whl)[opt-einsum]
           # The riscv64 image has no valgrind (see install_base.sh), but test.sh asks for it
           sed -i 's/^export VALGRIND=ON$/export VALGRIND=OFF/' .ci/pytorch/test.sh
+          # The K1 is slow: give a pytest process 60 min instead of 30 (3 x THRESHOLD)
+          sed -i 's/^        else 3$/        else 6/' test/run_test.py
           .ci/pytorch/test.sh
 
       - name: Print remaining test logs
