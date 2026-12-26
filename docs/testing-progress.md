@@ -29,7 +29,12 @@ purpose. Shards can stay queued while K1 machines are free, for example when
 
 Dispatch `ci.yml` on `testing` with `enable-tests=true`. `test-shards` picks a subset
 and `build-run-id` reuses the build of an earlier run of the same ref (kept 14
-days). A new dispatch for a ref cancels the one in progress for that ref.
+days). A new dispatch for a ref cancels the one in progress for that ref and the
+same `test-shards`.
+
+Until all shards are green, each shard gets its own run (`test-shards=[3]`), so that
+it can be fixed and started again, or re-run after a lost runner, without waiting for
+the others. Never start a shard that is still running: that would cancel it.
 
 To check the estimates for a run against its job durations, using the
 `test-times.json` and `TESTS_TO_EXCLUDE` (as `--exclude`) of that run:

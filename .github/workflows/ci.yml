@@ -21,7 +21,7 @@ on:
         required: false
         type: string
 
-run-name: CI - ${{ inputs.ref }}
+run-name: CI - ${{ inputs.ref }}${{ inputs.enable-tests && format(' - shards {0}', inputs.test-shards) || '' }}
 
 permissions:
   contents: read
@@ -32,7 +32,8 @@ defaults:
     shell: bash --noprofile --norc -exo pipefail {0}
 
 concurrency:
-  group: ${{ github.workflow_ref }}-${{ inputs.ref }}
+  # Runs of different test shards of the same ref go side by side
+  group: ${{ github.workflow_ref }}-${{ inputs.ref }}-${{ inputs.enable-tests && inputs.test-shards || 'build' }}
   cancel-in-progress: true
 
 env:
