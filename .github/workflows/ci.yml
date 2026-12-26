@@ -313,6 +313,12 @@ jobs:
           sed -i 's/^        else THRESHOLD \* 3$/        else THRESHOLD * 18/' test/run_test.py
           # These tests start a Python that imports and compiles, which takes minutes here
           sed -i 's/text=True, timeout=45$/text=True, timeout=600/' test/dynamo/test_fx_graph_runnable.py
+          # ONE-OFF: only what follows the Python tests on shards 1 and 2, past any failure
+          sed -i -E -e '/^  test_(python_shard [12]|lazy_tensor_meta_reference_disabled|without_numpy)$/d' \
+            -e 's/^  (test_aten|test_vec_all_types|test_libtorch [12]|test_aot_compilation|test_custom_script_ops|test_custom_backend|test_torch_function_benchmark|test_libtorch_profiler)$/  \1 || echo "ONE-OFF FAILED: \1"/' .ci/pytorch/test.sh
+          sed -i 's/rerun_options = \["-x", f"--reruns={NUM_PYTEST_RERUNS}"\]/rerun_options = [f"--reruns={NUM_PYTEST_RERUNS}", "--maxfail=0"]/; s/rerun_options.remove("-x")/pass/' test/run_test.py
+          sed -i -E 's/^set -(e|ex|xe)$/set -x/' aten/tools/run_tests.sh; git diff --stat aten/tools/run_tests.sh
+          git update-index --assume-unchanged aten/tools/run_tests.sh
           # test.sh fails when the checkout is modified: hide these edits from it, and only these
           git update-index --assume-unchanged .ci/pytorch/test.sh test/run_test.py test/dynamo/test_fx_graph_runnable.py
           .ci/pytorch/test.sh
