@@ -270,7 +270,10 @@ jobs:
       - name: Install RISC-V test timings
         run: |
           mkdir -p pytorch/.additional_ci_files
-          cp test-times.json pytorch/.additional_ci_files/test-times.json
+          # run_test.py falls back on a top-level "default" key for any other
+          # TEST_CONFIG, and test_testing.py runs it with TEST_CONFIG=periodic.
+          jq '. + {default: {default: .[env.BUILD_ENVIRONMENT].default}}' \
+            test-times.json > pytorch/.additional_ci_files/test-times.json
           # We have no RISC-V class-level data, and get_duration() only trusts
           # class times when *every* class in a file is known -- mixing x86 class
           # times with RISC-V file times yields incoherent estimates.

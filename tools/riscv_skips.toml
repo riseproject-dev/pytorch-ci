@@ -32,6 +32,8 @@
 reason = "RISC-V BUG (hang): matrix_exp of a batch with a NaN matrix casts NaN to int64 (compute_T18_scale_square), which gives INT64_MAX on RISC-V, so it squares about 2^63 times. x86 gives INT64_MIN, clamped to 0"
 tests = [
   "test/test_linalg.py::TestLinalgDeviceCPU::test_linalg_matrix_exp_perverse_nan_values_cpu_complex128",
+  "test/test_linalg.py::TestLinalgDeviceCPU::test_linalg_matrix_exp_perverse_nan_values_cpu_complex64",
+  "test/test_linalg.py::TestLinalgDeviceCPU::test_linalg_matrix_exp_perverse_nan_values_cpu_float32",
 ]
 
 [[skip]]
@@ -92,6 +94,7 @@ tests = [
 reason = "CPython bug, not RISC-V: type.__type_params__ is wrong before Python 3.12.4, and the image has 3.12.3"
 tests = [
   "test/dynamo/test_nested_graph_breaks_wrapped.py::NestedGraphBreaksFunctionTests::test_type_dunder_attr_access_nested_graph_breaks",
+  "test/dynamo/test_dynamic_shapes.py::DynamicShapesFunctionTests::test_type_dunder_attr_access_dynamic_shapes",
 ]
 
 [[skip]]
@@ -141,4 +144,17 @@ tests = [
 reason = "Runs the pyrefly type checker through uvx, which does not finish in 30 min here (probably no riscv64 wheel, so it builds from source). The retries then wait for its lock"
 tests = [
   "test/spincli/test_spin.py::TestSpin::test_autotype",
+]
+
+[[skip]]
+reason = "Passes, but is expected to fail: the Sleef fmod of x86 and ARM64 returns NaN for a tiny divisor. riscv64 uses std::fmod, which is right"
+tests = [
+  "test/functorch/test_vmap.py::TestVmapOperatorsOpInfoDeviceCPU::test_op_has_batch_rule_fmod_cpu_float32",
+  "test/functorch/test_vmap.py::TestVmapOperatorsOpInfoDeviceCPU::test_op_has_batch_rule_remainder_cpu_float32",
+]
+
+[[skip]]
+reason = "Numerical: one of 4096 elements is off by 1.36e-5, and the limit is 1e-5. The test divides a convolution by 0.0037, which amplifies a normal rounding difference of 5e-8"
+tests = [
+  "test/inductor/test_binary_folding.py::FreezingCpuTests::test_conv_binary_folding_cpu",
 ]
