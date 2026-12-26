@@ -317,8 +317,11 @@ jobs:
           sed -i 's/^        else THRESHOLD \* 3$/        else THRESHOLD * 18/' test/run_test.py
           # These tests start a Python that imports and compiles, which takes minutes here
           sed -i 's/text=True, timeout=45$/text=True, timeout=600/' test/dynamo/test_fx_graph_runnable.py
+          # The child processes of these tests import torch, which takes 17 s or more here
+          sed -i 's/^JOIN_TIMEOUT = 60.0 /JOIN_TIMEOUT = 300.0 /' test/test_dataloader.py
           # test.sh fails when the checkout is modified: hide these edits from it, and only these
-          git update-index --assume-unchanged .ci/pytorch/test.sh test/run_test.py test/dynamo/test_fx_graph_runnable.py
+          git update-index --assume-unchanged .ci/pytorch/test.sh test/run_test.py test/dynamo/test_fx_graph_runnable.py \
+            test/test_dataloader.py
           .ci/pytorch/test.sh
 
       - name: Print remaining test logs

@@ -195,3 +195,28 @@ reason = "Numerical: 4 of 4264960 elements are off by at most 1.7e-5, and the li
 tests = [
   "test/inductor/test_cpu_repro.py::CPUReproTests::test_broadcast_scalar_cpp_tile_2d_kernel",
 ]
+
+[[skip]]
+reason = "Too slow: these type-check PyTorch with mypy first, which has no compiled riscv64 wheel and takes over 30 min on a K1, again after each timeout. The result does not depend on the architecture"
+tests = [
+  "test/test_typing.py::TestTyping::test_fail_arithmetic_ops",
+  "test/test_typing.py::TestTyping::test_fail_creation_ops",
+  "test/test_typing.py::TestTyping::test_fail_random",
+  "test/test_typing.py::TestTyping::test_fail_torch_size",
+  "test/test_typing.py::TestTyping::test_reveal_module_list",
+  "test/test_typing.py::TestTyping::test_reveal_namedtuple",
+  "test/test_typing.py::TestTyping::test_reveal_opt_size",
+  "test/test_typing.py::TestTyping::test_reveal_size",
+  "test/test_typing.py::TestTyping::test_reveal_tensor_constructors",
+  "test/test_typing.py::TestTyping::test_reveal_tensor_copy",
+  "test/test_typing.py::TestTyping::test_reveal_tensor_sampling",
+  "test/test_typing.py::TestTyping::test_reveal_torch_optim",
+  "test/test_typing.py::TestTyping::test_success_arithmetic_ops",
+  "test/test_typing.py::TestTyping::test_success_creation_ops",
+  "test/test_typing.py::TestTyping::test_success_cuda_steam",
+  "test/test_typing.py::TestTyping::test_success_distributions",
+  "test/test_typing.py::TestTyping::test_success_dynamo_utils",
+  "test/test_typing.py::TestTyping::test_success_math_ops",
+  "test/test_typing.py::TestTyping::test_success_nn_functional",
+  "test/test_typing.py::TestTyping::test_success_torch_size",
+]
