@@ -308,6 +308,9 @@ jobs:
           python3 -m pip install $(echo dist/*.whl)[opt-einsum]
           # The riscv64 image has no valgrind (see install_base.sh), but test.sh asks for it
           sed -i 's/^export VALGRIND=ON$/export VALGRIND=OFF/' .ci/pytorch/test.sh
+          # Three StaticRuntime.QuantizedLinear* tests need a quantized engine (FBGEMM or QNNPACK), which
+          # the riscv64 build does not have. riscv_skips.toml only covers Python tests
+          sed -i 's|-i cpp/static_runtime_test$|& -k "not QuantizedLinear"|' .ci/pytorch/test.sh
           # The K1 is slow: give a pytest process 90 min instead of 30 (3 x THRESHOLD)
           sed -i 's/^        else 3$/        else 9/' test/run_test.py
           # And a C++ test binary 3 h instead of 30 min: each of its tests is a new process
