@@ -197,7 +197,7 @@ tests = [
 ]
 
 [[skip]]
-reason = "Too slow: these type-check PyTorch with mypy first, which has no compiled riscv64 wheel and takes over 30 min on a K1, again after each timeout. The result does not depend on the architecture"
+reason = "Too slow: these type-check PyTorch with mypy first, which has no compiled riscv64 wheel and takes 66 min on a K1. They pass with a limit of 90 min per process. The result does not depend on the architecture"
 tests = [
   "test/test_typing.py::TestTyping::test_fail_arithmetic_ops",
   "test/test_typing.py::TestTyping::test_fail_creation_ops",
