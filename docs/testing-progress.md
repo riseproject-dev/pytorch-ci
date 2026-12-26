@@ -38,11 +38,13 @@ the others. Never start a shard that is still running: that would cancel it.
 
 A shard is done after five clean runs in a row, to root out flakiness:
 
-- Clean means green, and no test that only passed when retried.
-- A failed or flaky test is fixed or skipped, and the count of that shard starts again
-  at 0. Fixes for other shards do not change it.
-- A file cut off at the 90 min limit whose tests then all pass is not flaky.
-- A lost runner or a failed checkout does not count, and does not reset the count.
+- Clean means that the shard is green at the first attempt. A test that passes when
+  run_test.py retries it is fine.
+- A shard that fails is not clean, even if it passes when re-run: the failure is fixed
+  or skipped, and the count of that shard starts again at 0. Fixes for other shards do
+  not change it.
+- A lost runner or a failed checkout says nothing about the tests: it does not reset the
+  count, and the re-run counts as a new run.
 
 | Shard | Clean runs in a row | Runs |
 |---|---|---|
