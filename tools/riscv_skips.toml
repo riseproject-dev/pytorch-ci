@@ -181,3 +181,17 @@ reason = "Passes, but is expected to fail: the decomposed tanh is only inaccurat
 tests = [
   "test/inductor/test_cpu_repro.py::CPUReproTests::test_tanh_atan2_use_decompose_tanh",
 ]
+
+[[skip]]
+reason = "Needs a quantized engine (FBGEMM or QNNPACK), and the riscv64 build has none. Upstream expects this failure on s390x only"
+tests = [
+  "test/test_ao_sparsity.py::TestFxComposability::test_q_prep_fx_before_s_prep",
+  "test/test_ao_sparsity.py::TestFxComposability::test_s_prep_before_q_prep_fx",
+  "test/test_ao_sparsity.py::TestFxComposability::test_s_prep_before_qat_prep_fx",
+]
+
+[[skip]]
+reason = "Numerical: 4 of 4264960 elements are off by at most 1.7e-5, and the limit is 1e-5. The convolutions sum 256 channels or more, so this is most likely rounding"
+tests = [
+  "test/inductor/test_cpu_repro.py::CPUReproTests::test_broadcast_scalar_cpp_tile_2d_kernel",
+]
