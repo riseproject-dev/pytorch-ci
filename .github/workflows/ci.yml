@@ -309,6 +309,8 @@ jobs:
           sed -i 's/^export VALGRIND=ON$/export VALGRIND=OFF/' .ci/pytorch/test.sh
           # The K1 is slow: give a pytest process 90 min instead of 30 (3 x THRESHOLD)
           sed -i 's/^        else 3$/        else 9/' test/run_test.py
+          # These tests start a Python that imports and compiles, which takes minutes here
+          sed -i 's/text=True, timeout=45$/text=True, timeout=600/' test/dynamo/test_fx_graph_runnable.py
           .ci/pytorch/test.sh
 
       - name: Print remaining test logs

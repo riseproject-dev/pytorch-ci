@@ -34,6 +34,7 @@ tests = [
   "test/test_linalg.py::TestLinalgDeviceCPU::test_linalg_matrix_exp_perverse_nan_values_cpu_complex128",
   "test/test_linalg.py::TestLinalgDeviceCPU::test_linalg_matrix_exp_perverse_nan_values_cpu_complex64",
   "test/test_linalg.py::TestLinalgDeviceCPU::test_linalg_matrix_exp_perverse_nan_values_cpu_float32",
+  "test/test_linalg.py::TestLinalgDeviceCPU::test_linalg_matrix_exp_perverse_nan_values_cpu_float64",
 ]
 
 [[skip]]
@@ -95,6 +96,7 @@ reason = "CPython bug, not RISC-V: type.__type_params__ is wrong before Python 3
 tests = [
   "test/dynamo/test_nested_graph_breaks_wrapped.py::NestedGraphBreaksFunctionTests::test_type_dunder_attr_access_nested_graph_breaks",
   "test/dynamo/test_dynamic_shapes.py::DynamicShapesFunctionTests::test_type_dunder_attr_access_dynamic_shapes",
+  "test/dynamo/test_functions.py::FunctionTests::test_type_dunder_attr_access",
 ]
 
 [[skip]]
@@ -132,6 +134,7 @@ tests = [
 reason = "RISC-V behaviour, allowed by IEEE 754: float conversions return the canonical NaN, so the sign is lost. The test converts the float32 result to float64 before it compares the signs. The result of copysign is right"
 tests = [
   "test/test_binary_ufuncs.py::TestBinaryUfuncsDeviceCPU::test_copysign_cpu_float32_int32",
+  "test/test_binary_ufuncs.py::TestBinaryUfuncsDeviceCPU::test_copysign_cpu_float32_int64",
 ]
 
 [[skip]]
@@ -170,6 +173,7 @@ reason = "RISC-V behaviour, allowed by IEEE 754: float conversions return the ca
 tests = [
   "test/test_unary_ufuncs.py::TestUnaryUfuncsCPU::test_signbit_signed_nan_cpu_float16",
   "test/test_unary_ufuncs.py::TestUnaryUfuncsCPU::test_signbit_signed_nan_cpu_float32",
+  "test/torch_np/numpy_tests/core/test_numeric.py::TestBoolCmp::test_float",
 ]
 
 [[skip]]
