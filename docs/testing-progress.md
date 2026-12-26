@@ -35,6 +35,27 @@ same `test-shards`.
 Until all shards are green, each shard gets its own run (`test-shards=[3]`), so that
 it can be fixed and started again, or re-run after a lost runner, without waiting for
 the others. Never start a shard that is still running: that would cancel it.
+
+A shard is done after five clean runs in a row, to root out flakiness:
+
+- Clean means green, and no test that only passed when retried.
+- A failed or flaky test is fixed or skipped, and the count of that shard starts again
+  at 0. Fixes for other shards do not change it.
+- A lost runner or a failed checkout does not count, and does not reset the count.
+
+| Shard | Clean runs in a row | Runs |
+|---|---|---|
+| 1 | 0 | |
+| 2 | 0 | |
+| 3 | 0 | |
+| 4 | 0 | |
+| 5 | 0 | |
+| 6 | 0 | |
+| 7 | 0 | |
+| 8 | 0 | |
+| 9 | 0 | |
+| 10 | 0 | |
+
 Do not use `[[exclude]]` in `riscv_skips.toml` or change `test-times.json` meanwhile:
 both move tests between shards.
 
