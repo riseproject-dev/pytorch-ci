@@ -101,7 +101,7 @@ jobs:
   build:
     name: linux-noble-riscv64-py3.12
     if: ${{ !inputs.build-run-id }}
-    runs-on: ubuntu-24.04-riscv
+    runs-on: ubuntu-24.04-riscv-rva23-xlarge
     timeout-minutes: 1440 # 24h
     needs:
       - docker-builds
@@ -187,7 +187,7 @@ jobs:
           SCCACHE_COORDINATOR_REDIS_USERNAME: rise-pytorch-ci-cache
           SCCACHE_COORDINATOR_REDIS_PASSWORD: ${{ secrets.COORDINATOR_REDIS_PASSWORD }}
           USE_NINJA: 0 # it doesn't interact well with the coordinator jobserver
-          RUNNER: ubuntu-24.04-riscv
+          RUNNER: ubuntu-24.04-riscv-rva23-xlarge
           SKIP_SCCACHE_INITIALIZATION: 1
         working-directory: pytorch
         run: |

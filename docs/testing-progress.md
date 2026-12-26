@@ -18,7 +18,8 @@ Pinned PyTorch ref: `refs/tags/trunk/b8d5de89be9232ac3e9822602cddff76b3621070`
 ## Runners
 
 `ubuntu-24.04-riscv-rvv`: SpacemiT K1 (X60, RVV 1.0), 8 cores, 16 GB RAM, no
-swap, about 32 GB free disk, Docker 28. Builds stay on `ubuntu-24.04-riscv`.
+swap, about 32 GB free disk, Docker 28. Builds run on
+`ubuntu-24.04-riscv-rva23-xlarge` (on `ubuntu-24.04-riscv` up to run 51631141269).
 
 The runner scheduler allows `riseproject-dev` 40 workers across all pools, on
 purpose. Shards can stay queued while K1 machines are free, for example when
