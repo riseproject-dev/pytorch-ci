@@ -66,7 +66,7 @@ To see what failed in a run:
   never run here. Expect new failures from them once the Python tests are green.
 - `run_test.py` limits each pytest process to 30 min. On the K1 many pieces exceeded
   it and continued in a new process, and some opinfo tests never finished. `ci.yml`
-  now raises it to 60 min (not tried yet). Tests cut off this way are not flaky:
+  now raises it to 90 min (not tried yet). Tests cut off this way are not flaky:
   `summarize_test_reports.py` lists them as "cut off".
 - The estimates of `aggregate_test_times.py` only cover testcases. Job setup,
   Python startup and the C++ and other steps of `test.sh` on shards 1 and 2 come on
@@ -87,5 +87,5 @@ To see what failed in a run:
 | 2026-12-24 | 51628475124 | Build, then shard 3 on RVV | Failed in checkout: GitHub HTTP 429 |
 | 2026-12-24 | 51631141269 | Build, then shard 3 on RVV | Build 1h48m. Shard 3: 11h53m (estimate was 4.3h), 195 test-file runs, 8 tests failed in 7 files, skipped with reasons |
 | 2026-12-25 | 51748515266 | Other nine shards, build of 51631141269 | 1: 7h49m, 11 tests failed, C++ tests not reached. 4: about 11h30m, 7 failed. 8: 11h28m, 18 failed. The others were lost at about 15:23 UTC, when their K1 machines dropped off the network together. |
-| 2026-12-25 | 51748515266, attempt 2 | "Re-run failed jobs" at 22:08 UTC: all nine shards, at the old commit 8cc31bf, so without the newer skips and time limit | Running. 4: lost at 03:21 UTC on 2026-12-26, when its machine stopped responding (already triaged from attempt 1). 1: lost the same way at 04:13 UTC, on iscas-k1-001 (also triaged already). Machines of the others: 2 k1-006, 5 k1-015, 6 k1-008, 7 k1-009, 8 k1-007, 9 k1-016, 10 k1-002. 9: 11h21m, 9 failed: 6 skipped, 2 caused by our test-times.json having no top-level default (fixed in ci.yml), 1 left to the 60 min limit |
+| 2026-12-25 | 51748515266, attempt 2 | "Re-run failed jobs" at 22:08 UTC: all nine shards, at the old commit 8cc31bf, so without the newer skips and time limit | Running. 4: lost at 03:21 UTC on 2026-12-26, when its machine stopped responding (already triaged from attempt 1). 1: lost the same way at 04:13 UTC, on iscas-k1-001 (also triaged already). Machines of the others: 2 k1-006, 5 k1-015, 6 k1-008, 7 k1-009, 8 k1-007, 9 k1-016, 10 k1-002. 9: 11h21m, 9 failed: 6 skipped, 2 caused by our test-times.json having no top-level default (fixed in ci.yml), 1 left to the longer time limit. 7: 11h42m, 14 failed. 8: 11h57m, the same 18 as in attempt 1. 10: 11h37m, 7 failed. All triaged: 12 slow tests of shards 4 to 10 are estimated at 28 to 48 min and left to the longer limit |
 | 2026-12-26 | 51924912955 | Build only, first on `ubuntu-24.04-riscv-rva23-xlarge`. Dispatched with the plain SHA as ref, so it does not cancel the run above | Passed in 26 min, with 99.96% sccache hits. All binaries are plain rv64gc, so they run on the K1s but have no vector code of their own. Artifact kept until 2027-01-09 |

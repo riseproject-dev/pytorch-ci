@@ -41,6 +41,7 @@ reason = "RISC-V BUG (heap corruption, abort): float16 histc with 8193 bins over
 tests = [
   "test/test_decomp.py::TestDecompCPU::test_comprehensive_histc_cpu_float16",
   "test/test_schema_check.py::TestSchemaCheckModeOpInfoCPU::test_schema_correctness_histc_cpu_float16",
+  "test/test_meta.py::TestMetaCPU::test_dispatch_symbolic_meta_outplace_histc_cpu_float16",
 ]
 
 [[skip]]
@@ -67,6 +68,11 @@ tests = [
   "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_indirect_indexing_batch_size_2_in_features_16_seq_lens_128_out_features_32_bias_True_cpu_bfloat16",
   "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_permute_batch_size_1_in_features_16_image_size_18_out_features_32_bias_False_has_non_epilogue_users_False_cpu_bfloat16",
   "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmDynamicShapesCPU::test_linear_with_embedding_dynamic_shapes_batch_size_384_in_features_196_out_features_384_bias_False_cpu_bfloat16",
+  "test/inductor/test_aot_inductor_arrayref.py::AOTInductorTestABICompatibleCpuWithStackAllocation::test_misc_1_max_autotune_True_cpu_with_stack_allocation",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_permute_batch_size_1_in_features_16_image_size_18_out_features_32_bias_False_has_non_epilogue_users_True_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_permute_batch_size_1_in_features_16_image_size_18_out_features_32_bias_True_has_non_epilogue_users_False_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_permute_batch_size_1_in_features_16_image_size_18_out_features_32_bias_True_has_non_epilogue_users_True_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmDynamicShapesCPU::test_linear_with_embedding_dynamic_shapes_batch_size_384_in_features_196_out_features_384_bias_True_cpu_bfloat16",
 ]
 
 # Not RISC-V bugs
@@ -82,12 +88,6 @@ reason = "Tests the launcher for Intel Xeon (torch.backends.xeon.run_cpu), which
 tests = [
   "test/backends/xeon/test_launch.py::TestTorchrun::test_multi_ncores_per_instance_setting",
   "test/backends/xeon/test_launch.py::TestTorchrun::test_multi_threads",
-]
-
-[[skip]]
-reason = "Too slow: does not finish in the 30 min that run_test.py allows a process, even alone, and is tried 3 times. No wrong result seen"
-tests = [
-  "test/test_sparse.py::TestSparseAnyCPU::test_constructor_autograd_SparseBSR_cpu",
 ]
 
 [[skip]]
@@ -157,4 +157,23 @@ tests = [
 reason = "Numerical: one of 4096 elements is off by 1.36e-5, and the limit is 1e-5. The test divides a convolution by 0.0037, which amplifies a normal rounding difference of 5e-8"
 tests = [
   "test/inductor/test_binary_folding.py::FreezingCpuTests::test_conv_binary_folding_cpu",
+]
+
+[[skip]]
+reason = "Needs oneDNN, which is not in the riscv64 build: the test looks for the loops of the channels-last copies that Inductor only makes with oneDNN. The generated code is right"
+tests = [
+  "test/inductor/test_torchinductor_codegen_dynamic_shapes.py::DynamicShapesCodegenCpuTests::test_conv_backward_dynamic_shapes_cpu",
+]
+
+[[skip]]
+reason = "RISC-V behaviour, allowed by IEEE 754: float conversions return the canonical NaN, so the sign is lost. The test makes its -nan from a Python float (float64), so it is positive before signbit runs"
+tests = [
+  "test/test_unary_ufuncs.py::TestUnaryUfuncsCPU::test_signbit_signed_nan_cpu_float16",
+  "test/test_unary_ufuncs.py::TestUnaryUfuncsCPU::test_signbit_signed_nan_cpu_float32",
+]
+
+[[skip]]
+reason = "Passes, but is expected to fail: the decomposed tanh is only inaccurate in vectorized code, and Inductor has no vector ISA for riscv64. Upstream skips it for ATEN_CPU_CAPABILITY=default"
+tests = [
+  "test/inductor/test_cpu_repro.py::CPUReproTests::test_tanh_atan2_use_decompose_tanh",
 ]
