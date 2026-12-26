@@ -86,4 +86,4 @@ To see what failed in a run:
 | 2026-12-24 | 51628475124 | Build, then shard 3 on RVV | Failed in checkout: GitHub HTTP 429 |
 | 2026-12-24 | 51631141269 | Build, then shard 3 on RVV | Build 1h48m. Shard 3: 11h53m (estimate was 4.3h), 195 test-file runs, 8 tests failed in 7 files, skipped with reasons |
 | 2026-12-25 | 51748515266 | Other nine shards, build of 51631141269 | 1: 7h49m, 11 tests failed, C++ tests not reached. 4: about 11h30m, 7 failed. 8: 11h28m, 18 failed. The others were lost at about 15:23 UTC, when their K1 machines dropped off the network together. |
-| 2026-12-25 | 51748515266, attempt 2 | "Re-run failed jobs" at 22:08 UTC: all nine shards, at the old commit 8cc31bf, so without the newer skips and time limit | Queued |
+| 2026-12-25 | 51748515266, attempt 2 | "Re-run failed jobs" at 22:08 UTC: all nine shards, at the old commit 8cc31bf, so without the newer skips and time limit | Running. 4: lost at 03:21 UTC on 2026-12-26, when its machine stopped responding (already triaged from attempt 1) |
