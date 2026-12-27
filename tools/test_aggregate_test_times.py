@@ -11,6 +11,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -38,7 +39,7 @@ CUSTOM_HANDLERS = {"test_custom": something}
 def must_serial(file: str | Sequence) -> bool:
     return file in CI_SERIAL_LIST or file in XDIST_FILES or file in CUSTOM_HANDLERS
 
-def workers(file, options, num_procs: int = NUM_PROCS) -> int:
+def serial_file_xdist_workers(file, options, num_procs: int = NUM_PROCS) -> int:
     if file not in XDIST_FILES or torch.accelerator.is_available():
         return 1
     return num_procs
@@ -48,7 +49,7 @@ def do_sharding(options, selected, times: Sequence[str], class_times, sort_by_ti
         options.shard[1], selected, times, class_times,
         must_serial=must_serial,
         sort_by_time=sort_by_time,
-        xdist_workers=lambda file: workers(file, options),
+        xdist_workers=lambda file: serial_file_xdist_workers(file, options),
     )[options.shard[0] - 1]
 
 def main():
@@ -57,6 +58,9 @@ def main():
 
 TEST_SELECTIONS = """
 NUM_PROCS = NUM_PROCS_FOR_SHARDING_CALC = 3
+
+class ShardJob:
+    pass
 
 def calculate_shards(num_shards, tests, times, class_times, must_serial, sort_by_time, xdist_workers):
     assert not sort_by_time
@@ -187,6 +191,19 @@ FAILED CONSISTENTLY: test/test_a.py::T::hang
         self.report("1", 1, "test_a", {"x": 10.0}, None)
         self.assertEqual(self.collect(), {"test_a": 10.0})
 
+    def test_session_time_and_skips(self) -> None:
+        path = self.root / "test_a" / "test_a-1.xml"
+        self.write(
+            "test_a/test_a-1.xml",
+            """<testsuites><testsuite time="50">
+            <testcase file="test_a.py" classname="T" name="x" time="10"/>
+            <testcase file="test_a.py" classname="T" name="slow" time="30"/>
+            </testsuite></testsuites>""",
+        )
+        self.assertEqual(att.parse_report(path)[0], 50.0)
+        seconds, cases = att.parse_report(path, {"test/test_a.py::T::slow"})
+        self.assertEqual((seconds, len(cases)), (20.0, 2))
+
     def test_root_is_a_single_run(self) -> None:
         self.report("1", 1, "test_a", {"x": 10.0}, "1.2")
         self.report("1", 2, "test_a", {"y": 30.0}, "2.2")
@@ -244,12 +261,13 @@ class CommandLineTest(TmpDirTest):
         result = self.run_script(*args, "--output", "times.json", "--report")
         self.assertEqual(result.returncode, 0, result.stderr)
         written = json.loads((self.root / "times.json").read_text())
-        self.assertEqual(written, {ENV: {"default": {**self.times, "test_a": 12.0}}})
+        # 12 s of tests, 60 s to start pytest and 25 s for the process of the pool
+        self.assertEqual(written, {ENV: {"default": {**self.times, "test_a": 97.0}}})
 
-        result = self.run_script(*args, "--exclusions", "--budget-hours", "0.0002")
+        result = self.run_script(*args, "--exclusions", "--budget-hours", "0.0011")
         self.assertEqual(result.returncode, 0, result.stderr)
-        # (12/3 + 10 + 1 + 6/3) / 10 shards = 1.7s, budget 0.72s
-        self.assertEqual(result.stdout, "test_a test_serial\n")
+        # (97/3 + 10 + 1 + 6/3) / 10 shards = 4.5s, budget 3.96s
+        self.assertEqual(result.stdout, "test_a\n")
 
     def test_sparse_checkout_without_tests(self) -> None:
         (self.root / "pt/test/test_a.py").unlink()
@@ -308,6 +326,48 @@ class RealRunTestTest(unittest.TestCase):
         self.assertEqual(estimate({"test_fx": 9.0, "test_dispatch": 9.0}, 1), [18.0])
         self.assertEqual(estimate({"test_nn": 9.0, "test_torch": 9.0}, 1), [6.0])
         self.assertEqual(estimate({"doctests": 9.0, "test_gpu_trace": 9.0}, 1), [18.0])
+        # The same shards with other times: a and b are on different shards
+        times = {"a": 9.0, "b": 8.0}
+        self.assertEqual(estimate(times, 2, {"a": 5.0}), [5.0, 8.0])
+
+    def test_overhead_is_counted_per_piece(self) -> None:
+        root = Path(os.environ["PYTORCH_ROOT"])
+        estimate = att.load_do_sharding(root)
+        from tools.testing import test_selections
+        from tools.testing.test_run import TestRun
+
+        single, pool = att.PROCESS_START, att.PROCESS_START + att.POOL_START
+        limit = att.THRESHOLD
+        for name, seconds, pieces, expected in (
+            ("a", 10.0, 1, 10 + pool),
+            ("a", limit - pool, 1, limit),
+            ("a", limit - pool + 1.0, 2, limit + 1 + pool),
+            ("a", 9000.0, 6, 9000 + 6 * pool),
+            ("test_dispatch", 10.0, 1, 10 + single),
+            # Under xdist: two processes, and divided by 3 workers when sharding
+            ("test_nn", 10.0, 1, 3 * (10 + 2 * single)),
+        ):
+            with self.subTest(name=name, seconds=seconds):
+                times = estimate.add_overhead({name: seconds})
+                self.assertEqual(times, {name: expected})
+                split = test_selections.get_with_pytest_shard(
+                    [TestRun(name)],
+                    times,
+                    {},
+                    xdist_workers=lambda name: 3 if name == "test_nn" else 1,
+                )
+                self.assertEqual(len(split), pieces)
+
+    def test_threshold_is_the_one_of_ci(self) -> None:
+        workflow = Path(__file__).parents[1] / ".github/workflows/ci.yml"
+        old, new = re.search(
+            r"sed -i 's/\^(THRESHOLD = .*?) /(THRESHOLD = .*?) /' (?=tools/testing)",
+            workflow.read_text(),
+        ).groups()
+        root = Path(os.environ["PYTORCH_ROOT"])
+        source = (root / "tools/testing/test_selections.py").read_text()
+        self.assertRegex(source, f"(?m)^{old} ")
+        self.assertEqual(eval(new.split(" = ")[1]), att.THRESHOLD)
 
 
 if __name__ == "__main__":

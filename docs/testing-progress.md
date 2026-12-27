@@ -73,6 +73,11 @@ gh run view "$id" --json jobs --jq '[.jobs[]
 python3 tools/aggregate_test_times.py --pytorch pytorch --compare actual.json
 ```
 
+`--measured new-times.json` keeps the shards of that run but estimates them with the
+times it gave, which tells old times from a wrong model. Add `--threshold 600` for runs
+from before `ci.yml` changed `THRESHOLD`, the length above which `run_test.py` splits a
+file. It is 30 min now: a piece costs about 1.5 min to start.
+
 ## Skipping tests
 
 List them, with a reason, in `tools/riscv_skips.toml`: single tests by exact node
@@ -99,9 +104,9 @@ To see what failed in a run:
   it and continued in a new process, and some opinfo tests never finished. `ci.yml`
   now raises it to 90 min (not tried yet). Tests cut off this way are not flaky:
   `summarize_test_reports.py` lists them as "cut off".
-- The estimates of `aggregate_test_times.py` only cover testcases. Job setup,
-  Python startup and the C++ and other steps of `test.sh` on shards 1 and 2 come on
-  top; `--compare` shows how much.
+- The estimates of `aggregate_test_times.py` cover the pytest sessions and the start of
+  their processes. Job setup (about 30 min) and the C++ and other steps of `test.sh` on
+  shards 1 and 2 (98 and 36 min) come on top, and the sharding does not know them.
 - A test process that crashes or times out writes no report, not even for the
   tests that passed before. `aggregate_test_times.py` takes their times from the
   logs, which lack setup and teardown. It leaves out tests that never finish within

@@ -2,7 +2,7 @@
 """Build a RISC-V-native ``test-times.json`` from pytorch-ci test-report artifacts.
 
 Upstream PyTorch balances test shards using per-file timings that
-``test/run_test.py`` reads from ``.additional_ci_files/test-times.json``. 
+``test/run_test.py`` reads from ``.additional_ci_files/test-times.json``.
 
 This script builds the file from our own test-report XMLs instead, and from the
 logs next to them for pytest processes that were killed before writing one. Point it at
@@ -10,6 +10,9 @@ one or more directories of downloaded ``*-test-*`` artifacts and it emits JSON i
 the exact shape ``load_test_times_from_file`` expects:
 
     {"<BUILD_ENVIRONMENT>": {"<TEST_CONFIG>": {"test_ops_gradients": 4098.2}}}
+
+The times are what a file costs a shard: the duration of its pytest sessions, and
+the start of a process for each of the pieces that it will be split into.
 
 With ``--exclusions`` it instead reports which test files must be dropped for a
 given shard count to fit a wall-clock budget, using the sharding code of
@@ -25,15 +28,19 @@ import argparse
 import ast
 import builtins
 import json
+import math
 import os
 import re
 import statistics
 import sys
+import tomllib
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, NamedTuple
+
+from summarize_test_reports import node_id
 
 
 # A shard that times out or is cancelled still uploads its test-report artifact,
@@ -58,6 +65,17 @@ RESULT_RE = re.compile(
     r"\b(PASSED|FAILED|SKIPPED|XFAIL|XPASS|ERROR|RERUN)(?:', \{[^}]*\}\))? "
     r"\[(\d+\.\d+)s\]"
 )
+# What a piece of a test file costs on top of its pytest session, in seconds on a
+# SpacemiT K1: "took" in the job log minus the session (mean of 1418 processes of
+# run 51949636123: 66 s in parallel, 53 s alone), and the time between two tests in
+# the pool, which starts a new Python for each (median 25 s).
+PROCESS_START = 60
+POOL_START = 25
+
+# run_test.py splits files that take longer than this between shards. ci.yml sets it
+# to this value, from 10 min: with these costs, short pieces are a waste of time.
+THRESHOLD = 60 * 30
+
 TIMEOUT_EXIT_CODE = "Got exit code 124"
 CONSISTENT = "FAILED CONSISTENTLY: "
 
@@ -116,23 +134,43 @@ def build_name_resolver(known_tests: list[str]) -> dict[str, str]:
     return resolver
 
 
-def parse_report(path: Path) -> tuple[float, set[tuple[str | None, ...]]]:
-    """Total ``testcase`` time and distinct testcases in one report."""
+def load_skips(path: Path) -> set[str]:
+    """The node ids in ``riscv_skips.toml``, which riscv_skips.py validates."""
+    with path.open("rb") as f:
+        groups = tomllib.load(f).get("skip", [])
+    return {test for group in groups for test in group["tests"]}
+
+
+def parse_report(
+    path: Path, skips: frozenset[str] | set[str] = frozenset()
+) -> tuple[float, set[tuple[str | None, ...]]]:
+    """Duration of the pytest session of one report, and its distinct testcases.
+
+    The session also has the collection of the tests, which takes 2 min for a file
+    like test_ops, and under xdist it is what the shard waits for. Without it, take
+    the total of the testcases. Tests that are skipped by now do not count.
+    """
     try:
         root = ET.parse(path).getroot()
     except (ET.ParseError, OSError) as e:
         print(f"warning: skipping unparseable report {path}: {e}", file=sys.stderr)
         return 0.0, set()
 
-    total = 0.0
+    def seconds(element: ET.Element) -> float:
+        try:
+            return float(element.get("time") or 0.0)
+        except ValueError:
+            return 0.0
+
+    total = skipped = 0.0
     cases = set()
     for case in root.iter("testcase"):
-        try:
-            total += float(case.get("time") or 0.0)
-        except ValueError:
-            pass
+        total += seconds(case)
+        if skips and node_id(case, path.parent.name) in skips:
+            skipped += seconds(case)
         cases.add((case.get("file"), case.get("classname"), case.get("name")))
-    return total, cases
+    session = sum(seconds(suite) for suite in root.iter("testsuite"))
+    return max((session or total) - skipped, 0.0), cases
 
 
 def parse_log(
@@ -210,7 +248,9 @@ def finished_coverage(run_dir: Path) -> dict[str, float]:
     return coverage
 
 
-def aggregate_run(run_dir: Path) -> dict[str, Observation]:
+def aggregate_run(
+    run_dir: Path, skips: frozenset[str] | set[str] = frozenset()
+) -> dict[str, Observation]:
     """Aggregate every report under one CI run into per-invoking-file totals.
 
     Sibling XMLs in the same directory are *summed*: ``run_test.py`` writes one
@@ -227,8 +267,7 @@ def aggregate_run(run_dir: Path) -> dict[str, Observation]:
     that never finishes within the time limit is not counted: it is to be skipped,
     and as an ordinary time it would be spread over all sub-shards of the file.
 
-    For files run under xdist this is the total over the workers, which is what
-    ``calculate_shards`` expects: it divides by the number of workers itself.
+    The result is wall-clock time, also for files run under xdist.
     """
     times: dict[str, float] = defaultdict(float)
     cases: dict[str, set[tuple[str | None, ...]]] = defaultdict(set)
@@ -239,7 +278,7 @@ def aggregate_run(run_dir: Path) -> dict[str, Observation]:
         if not invoking:
             continue
         artifact = artifact_name(run_dir, report)
-        seconds, report_cases = parse_report(report)
+        seconds, report_cases = parse_report(report, skips)
         times[invoking] += seconds
         cases[invoking].update((artifact, *case) for case in report_cases)
         if report_cases:
@@ -330,14 +369,18 @@ def merge_observations(
     return merged, dropped, sorted(scaled)
 
 
-def collect(artifacts_root: Path, resolver: dict[str, str]) -> dict[str, float]:
+def collect(
+    artifacts_root: Path,
+    resolver: dict[str, str],
+    skips: frozenset[str] | set[str] = frozenset(),
+) -> dict[str, float]:
     """Parse every run under ``artifacts_root`` into resolved per-file times."""
     per_run: dict[str, list[Observation]] = defaultdict(list)
     unresolved: set[str] = set()
     run_dirs = discover_run_dirs(artifacts_root)
 
     for run_dir in run_dirs:
-        run_totals = aggregate_run(run_dir)
+        run_totals = aggregate_run(run_dir, skips)
         if not run_totals:
             continue
         for sanitized, observation in run_totals.items():
@@ -480,8 +523,13 @@ def find_sort_by_time(tree: ast.Module) -> bool:
     raise SystemExit("run_test.py no longer has a TestBatch('tests to run', ...)")
 
 
-def load_do_sharding(pytorch_root: Path) -> Any:
-    """A function from test times to per-shard estimates, as in ``run_test.py``."""
+def load_do_sharding(pytorch_root: Path, threshold: float = THRESHOLD) -> Any:
+    """A function from test times to per-shard estimates, as in ``run_test.py``.
+
+    It takes the times to assign the tests with, the number of shards, and
+    optionally other times to estimate these shards with. Its ``add_overhead``
+    attribute is a function from session times to the times for test-times.json.
+    """
     sys.path.insert(0, str(pytorch_root))
     # Our runners have no accelerator, so don't let an installed torch (or one
     # that fails to load, in a checkout without a build) have a say.
@@ -490,6 +538,7 @@ def load_do_sharding(pytorch_root: Path) -> Any:
     from tools.testing.discover_tests import TESTS  # noqa: PLC0415
     from tools.testing.test_run import ShardedTest, TestRun  # noqa: PLC0415
 
+    test_selections.THRESHOLD = threshold
     all_shards: list[tuple[float, list[Any]]] = []
 
     def calculate_shards(*args: Any, **kwargs: Any) -> list[tuple[float, list[Any]]]:
@@ -500,9 +549,9 @@ def load_do_sharding(pytorch_root: Path) -> Any:
     path = pytorch_root / "test" / "run_test.py"
     tree = ast.parse(path.read_text(), str(path))
     sort_by_time = find_sort_by_time(tree)
-    do_sharding = load_definitions(
+    run_test = load_definitions(
         path,
-        ["do_sharding"],
+        ["do_sharding", "must_serial", "serial_file_xdist_workers"],
         {
             "os": os,
             # Only what is needed on a machine without accelerator: anything else
@@ -519,18 +568,59 @@ def load_do_sharding(pytorch_root: Path) -> Any:
             "calculate_shards": calculate_shards,
             "CUSTOM_HANDLERS": find_custom_handlers(tree),
         },
-    )["do_sharding"]
+    )
 
-    def estimate(times: dict[str, float], num_shards: int) -> list[float]:
-        options = SimpleNamespace(shard=[1, num_shards], pytest_xdist_workers=None)
+    def options(num_shards: int) -> SimpleNamespace:
+        return SimpleNamespace(shard=[1, num_shards], pytest_xdist_workers=None)
+
+    def xdist_workers(name: str) -> int:
+        return run_test["serial_file_xdist_workers"](name, options(1))
+
+    def add_overhead(times: dict[str, float]) -> dict[str, float]:
+        result = {}
+        for name, seconds in times.items():
+            workers = xdist_workers(name)
+            # Such a file runs twice: first its @serialTest tests, then the others
+            overhead = PROCESS_START * (2 if workers > 1 else 1)
+            if not run_test["must_serial"](name):
+                overhead += POOL_START
+            # The number of pieces that calculate_shards makes of the result
+            pieces = 1
+            if seconds + overhead > threshold:
+                pieces = math.ceil(seconds / (threshold - overhead))
+            # calculate_shards divides by the number of workers
+            result[name] = (seconds + overhead * pieces) * workers
+        return result
+
+    def estimate(
+        times: dict[str, float],
+        num_shards: int,
+        measured: dict[str, float] | None = None,
+    ) -> list[float]:
         # run_test.py passes the tests in alphabetical order
         selected = [TestRun(name) for name in sorted(times)]
         all_shards.clear()
-        do_sharding(options, selected, times, {}, sort_by_time=sort_by_time)
+        run_test["do_sharding"](
+            options(num_shards), selected, times, {}, sort_by_time=sort_by_time
+        )
         if len(all_shards) != num_shards:
             raise SystemExit("run_test.py's do_sharding no longer uses calculate_shards")
-        return [total for total, _ in all_shards]
+        if measured is None:
+            return [total for total, _ in all_shards]
 
+        estimates = []
+        for _, tests in all_shards:
+            job = test_selections.ShardJob()
+            for test in tests:
+                seconds = measured.get(test.name, times[test.name])
+                seconds /= xdist_workers(test.name) * test.num_shards
+                part = ShardedTest(test.test, test.shard, test.num_shards, seconds)
+                serial = run_test["must_serial"](test.name)
+                (job.serial if serial else job.parallel).append(part)
+            estimates.append(job.get_total_time())
+        return estimates
+
+    estimate.add_overhead = add_overhead  # type: ignore[attr-defined]
     return estimate
 
 
@@ -539,6 +629,8 @@ def shard_estimates(
     num_shards: int,
     pytorch_root: Path,
     excluded: set[str] | None = None,
+    measured: dict[str, float] | None = None,
+    threshold: float = THRESHOLD,
 ) -> list[float]:
     """Per-shard time estimates from PyTorch's own sharding algorithm.
 
@@ -548,7 +640,7 @@ def shard_estimates(
     """
     excluded = excluded or set()
     kept_times = {k: v for k, v in times.items() if k not in excluded}
-    return load_do_sharding(pytorch_root)(kept_times, num_shards)
+    return load_do_sharding(pytorch_root, threshold)(kept_times, num_shards, measured)
 
 
 def load_actual(path: Path, num_shards: int) -> dict[int, float]:
@@ -565,10 +657,10 @@ def load_actual(path: Path, num_shards: int) -> dict[int, float]:
 def compare(estimates: list[float], actual: dict[int, float]) -> list[str]:
     """Predicted and actual time per shard, as lines of a table.
 
-    The estimates only cover the testcases that ``run_test.py`` runs. The residual
-    is all the rest: job setup, starting a Python process per file, and on some
-    shards the other steps of test.sh. For these, take the ratio of the other
-    shards as what ``run_test.py`` really needs, and report what is beyond that.
+    The estimates only cover ``run_test.py``. The residual is all the rest: job
+    setup (about 0.5 h), what the estimates miss, and on some shards the other steps
+    of test.sh. For these, take the ratio of the other shards as what
+    ``run_test.py`` really needs, and report what is beyond that.
     """
     lines = ["shard  predicted   actual  residual  ratio"]
     ratios = []
@@ -655,6 +747,12 @@ def main() -> None:
         help="carry forward times from this existing file for files not measured now",
     )
     parser.add_argument(
+        "--skips",
+        type=Path,
+        default=Path(__file__).with_name("riscv_skips.toml"),
+        help="leave out the time of the tests that this file skips (default: %(default)s)",
+    )
+    parser.add_argument(
         "--build-environment",
         default=DEFAULT_BUILD_ENVIRONMENT,
         help="top-level key; must match BUILD_ENVIRONMENT in CI (default: %(default)s)",
@@ -701,6 +799,19 @@ def main() -> None:
         help="the test times that the --compare run used (default: %(default)s)",
     )
     parser.add_argument(
+        "--measured",
+        type=Path,
+        help="with --compare, keep the shards that --times gives but estimate them with "
+        "the times in this file, such as those that the run itself gave",
+    )
+    parser.add_argument(
+        "--threshold",
+        type=float,
+        default=THRESHOLD,
+        help="THRESHOLD in seconds that the --compare run used, 600 before ci.yml "
+        "changed it (default: %(default)s)",
+    )
+    parser.add_argument(
         "--exclude",
         nargs="*",
         default=[],
@@ -717,9 +828,21 @@ def main() -> None:
         )
         if not times:
             raise SystemExit(f"no usable test times found in {args.times}")
+        measured = None
+        if args.measured:
+            measured = load_existing(
+                args.measured, args.build_environment, args.test_config
+            )
+            if not measured:
+                raise SystemExit(f"no usable test times found in {args.measured}")
         actual = load_actual(args.compare, args.num_shards)
         estimates = shard_estimates(
-            times, args.num_shards, args.pytorch, set(args.exclude)
+            times,
+            args.num_shards,
+            args.pytorch,
+            set(args.exclude),
+            measured,
+            args.threshold,
         )
         print("\n".join(compare(estimates, actual)))
         return
@@ -731,7 +854,8 @@ def main() -> None:
 
     known_tests = load_known_tests(args.pytorch)
     resolver = build_name_resolver(known_tests)
-    times = collect(args.artifacts, resolver)
+    times = collect(args.artifacts, resolver, load_skips(args.skips))
+    times = load_do_sharding(args.pytorch).add_overhead(times)
 
     if args.merge_into:
         existing = load_existing(
