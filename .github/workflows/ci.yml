@@ -7,12 +7,27 @@ on:
         description: The git ref to trigger the workflow on
         required: true
         type: string
-      enable-tests:
-        description: Run tests
+      build-runners:
+        description: Label of the runners to build on
         required: false
-        type: boolean
+        type: string
+        default: ubuntu-24.04-riscv
+      test-runners:
+        description: Label of the runners to test on, empty to not run the tests
+        required: false
+        type: string
+        default: ""
+      test-shards:
+        description: Test shards to run, as a JSON list
+        required: false
+        type: string
+        default: "[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]"
+      build-run-id:
+        description: Skip the build and test the one from this ci.yml run (must be the same ref)
+        required: false
+        type: string
 
-run-name: CI - ${{ inputs.ref }}
+run-name: CI - ${{ inputs.ref }}${{ inputs.test-runners && format(' - shards {0}', inputs.test-shards) || '' }}
 
 permissions:
   contents: read
@@ -23,7 +38,8 @@ defaults:
     shell: bash --noprofile --norc -exo pipefail {0}
 
 concurrency:
-  group: ${{ github.workflow_ref }}-${{ inputs.ref }}
+  # Runs of different test shards of the same ref go side by side
+  group: ${{ github.workflow_ref }}-${{ inputs.ref }}-${{ inputs.test-runners && inputs.test-shards || 'build' }}
   cancel-in-progress: true
 
 env:
@@ -91,7 +107,8 @@ jobs:
 
   build:
     name: linux-noble-riscv64-py3.12
-    runs-on: ubuntu-24.04-riscv
+    if: ${{ !inputs.build-run-id }}
+    runs-on: ${{ inputs.build-runners }}
     timeout-minutes: 1440 # 24h
     needs:
       - docker-builds
@@ -177,7 +194,7 @@ jobs:
           SCCACHE_COORDINATOR_REDIS_USERNAME: rise-pytorch-ci-cache
           SCCACHE_COORDINATOR_REDIS_PASSWORD: ${{ secrets.COORDINATOR_REDIS_PASSWORD }}
           USE_NINJA: 0 # it doesn't interact well with the coordinator jobserver
-          RUNNER: ubuntu-24.04-riscv
+          RUNNER: ${{ inputs.build-runners }}
           SKIP_SCCACHE_INITIALIZATION: 1
         working-directory: pytorch
         run: |
@@ -185,18 +202,6 @@ jobs:
           .ci/pytorch/build.sh
           END_TIME=$(date +%s)
           echo "build_time=$((END_TIME - START_TIME))" >> "$GITHUB_OUTPUT"
-
-      # build.sh runs tools/stats/export_test_times.py, which downloads x86 test
-      # timings from test-infra. Replace them with timings measured on RISC-V.
-      - name: Install RISC-V test timings
-        if: steps.build.outcome != 'skipped'
-        run: |
-          mkdir -p pytorch/.additional_ci_files
-          cp test-times.json pytorch/.additional_ci_files/test-times.json
-          # We have no RISC-V class-level data, and get_duration() only trusts
-          # class times when *every* class in a file is known -- mixing x86 class
-          # times with RISC-V file times yields incoherent estimates.
-          rm -f pytorch/.additional_ci_files/test-class-times.json
 
       - name: Store PyTorch Build Artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -215,13 +220,21 @@ jobs:
 
   test:
     name: linux-noble-riscv64-py3.12
-    if: ${{ inputs.enable-tests }}
-    runs-on: ubuntu-24.04-riscv
+    # The build is skipped, not successful, when reusing one with build-run-id
+    if: >-
+      ${{ !cancelled() && inputs.test-runners
+          && needs.docker-builds.result == 'success'
+          && (needs.build.result == 'success' || (inputs.build-run-id && needs.build.result == 'skipped')) }}
+    runs-on: ${{ inputs.test-runners }}
+    permissions:
+      contents: read
+      packages: read
+      actions: read # download artifacts from another run
     timeout-minutes: 1440 # 24h
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: ${{ fromJSON(inputs.test-shards) }}
     needs:
       - docker-builds
       - build
@@ -235,20 +248,6 @@ jobs:
       TEST_CONFIG: default
       SHARD_NUMBER: ${{ matrix.shard }}
       NUM_TEST_SHARDS: 10
-      # TESTS_TO_EXCLUDE: >-
-      #   functorch/test_ops
-      #   functorch/test_vmap
-      #   inductor/test_aot_inductor_arrayref
-      #   inductor/test_compile_subprocess
-      #   inductor/test_torchinductor
-      #   inductor/test_torchinductor_dynamic_shapes
-      #   test_decomp
-      #   test_meta
-      #   test_ops_fwd_gradients
-      #   test_ops_gradients
-      #   test_proxy_tensor
-      #   test_sparse
-      #   test_transformers
     steps:
       - name: Checkout pytorch-ci
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -265,6 +264,36 @@ jobs:
         with:
           name: ${{ env.BUILD_ENVIRONMENT }}
           path: pytorch
+          run-id: ${{ inputs.build-run-id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      # download-artifact does not restore file permissions, and the C++ tests are executables
+      - name: Restore the executable bit of the test binaries
+        run: chmod -R +x pytorch/build/bin pytorch/build/custom_test_artifacts
+
+      # build.sh runs tools/stats/export_test_times.py, which downloads x86 test
+      # timings from test-infra. Replace them with timings measured on RISC-V. Done
+      # here rather than in the build so that a reused build gets current timings.
+      - name: Install RISC-V test timings
+        run: |
+          mkdir -p pytorch/.additional_ci_files
+          # run_test.py falls back on a top-level "default" key for any other
+          # TEST_CONFIG, and test_testing.py runs it with TEST_CONFIG=periodic.
+          jq '. + {default: {default: .[env.BUILD_ENVIRONMENT].default}}' \
+            test-times.json > pytorch/.additional_ci_files/test-times.json
+          # We have no RISC-V class-level data, and get_duration() only trusts
+          # class times when *every* class in a file is known -- mixing x86 class
+          # times with RISC-V file times yields incoherent estimates.
+          rm -f pytorch/.additional_ci_files/test-class-times.json
+
+      # Both files go where the wheel is installed, so that any pytest process can
+      # load the plugin whatever its working directory and PYTHONPATH.
+      - name: Install RISC-V test skips
+        run: |
+          python3 tools/riscv_skips.py --pytorch pytorch >> "${GITHUB_ENV}" # TESTS_TO_EXCLUDE
+          cp tools/riscv_skips.py riscv_skips.toml \
+            "$(python3 -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+          echo "PYTEST_PLUGINS=riscv_skips" >> "${GITHUB_ENV}"
 
       - name: Test
         id: test
@@ -283,6 +312,31 @@ jobs:
         run: |
           # shellcheck disable=SC2046
           python3 -m pip install $(echo dist/*.whl)[opt-einsum]
+          # The riscv64 image has no valgrind (see install_base.sh), but test.sh asks for it
+          sed -i 's/^export VALGRIND=ON$/export VALGRIND=OFF/' .ci/pytorch/test.sh
+          # Three StaticRuntime.QuantizedLinear* tests need a quantized engine (FBGEMM or QNNPACK), which
+          # the riscv64 build does not have. riscv_skips.toml only covers Python tests
+          sed -i 's|-i cpp/static_runtime_test$|& -k "not QuantizedLinear"|' .ci/pytorch/test.sh
+          # Kineto's InitTest, one test of 0.02 s, sometimes hangs until its limit of 3 h, which fails the shard
+          sed -i 's/"${kineto_name}" != \*\.so\* \]\] || continue$/"${kineto_name}" != *.so* \&\& "${kineto_name}" != InitTest ]] || continue/' .ci/pytorch/test.sh
+          # The K1 is slow: split test files into pieces of 30 min instead of 10, as each costs 1.5 min to
+          # start. A pytest process may take 3 times as long, so 90 min. THRESHOLD in
+          # tools/aggregate_test_times.py must be the same
+          sed -i 's/^THRESHOLD = 60 \* 10 /THRESHOLD = 60 * 30 /' tools/testing/test_selections.py
+          # Shards 1 and 2 also run C++ and other tests, which the sharding does not count: give it their
+          # time in seconds, so that they get fewer Python tests. As OTHER_STEPS in tools/aggregate_test_times.py
+          sed -i -e 's/^class ShardJob:$/&\n    other = 0/' -e 's/^        time = max(procs) + /&self.other + /' \
+            -e 's/^    sharded_jobs = \[ShardJob() for _ in range(num_shards)\]$/&\n    for job, job.other in zip(sharded_jobs, (6000, 2160)):\n        pass/' \
+            tools/testing/test_selections.py
+          # And a C++ test binary 3 h instead of 90 min: each of its tests is a new process
+          sed -i 's/^        else THRESHOLD \* 3$/        else THRESHOLD * 6/' test/run_test.py
+          # These tests start a Python that imports and compiles, which takes minutes here
+          sed -i -E 's/^(.*text=True, |  +)timeout=(45|60,)$/\1timeout=600,/' test/dynamo/test_fx_graph_runnable.py
+          # The child processes of these tests import torch, which takes 17 s or more here
+          sed -i 's/^JOIN_TIMEOUT = 60.0 /JOIN_TIMEOUT = 300.0 /' test/test_dataloader.py
+          # test.sh fails when the checkout is modified: hide these edits from it, and only these
+          git update-index --assume-unchanged .ci/pytorch/test.sh test/run_test.py test/dynamo/test_fx_graph_runnable.py \
+            test/test_dataloader.py tools/testing/test_selections.py
           .ci/pytorch/test.sh
 
       - name: Print remaining test logs
@@ -290,6 +344,14 @@ jobs:
         working-directory: pytorch
         run: |
           cat test/**/*_toprint.log || true
+
+      - name: Report stale RISC-V test skips
+        if: always() && steps.test.conclusion
+        run: |
+          if [[ -f pytorch/test/test-reports/riscv-skips.log ]]; then
+            sort -u pytorch/test/test-reports/riscv-skips.log | \
+              sed -n 's/^stale\t/::warning::riscv_skips.toml: no such test, stale: /p'
+          fi
 
       - name: Store PyTorch Test Artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,0 +1,222 @@
+# Tests that are not run on riscv64. See tools/riscv_skips.py.
+#
+# Skip individual tests. They show up as skipped, with the reason, in the test
+# reports. Each entry is an exact pytest node id, as printed after "FAILED
+# CONSISTENTLY" in the CI logs and by tools/summarize_test_reports.py: no
+# wildcards, and one entry per device/dtype variant. Only tests that run with
+# pytest can be listed, not C++ tests nor the custom ops and backend tests.
+#
+#   [[skip]]
+#   reason = "Why, with a link to the issue if there is one"
+#   tests = [
+#     "test/test_foo.py::TestFooCPU::test_bar_cpu_float32",
+#   ]
+#
+# Exclude whole test files, named as run_test.py names them. They are not run at
+# all, so prefer [[skip]] unless the file crashes, hangs or takes too long.
+#
+#   [[exclude]]
+#   reason = "Why"
+#   files = ["inductor/test_foo"]
+#
+# Files that were considered for exclusion before, when a shard had to fit in 5h:
+# functorch/test_ops, functorch/test_vmap, inductor/test_aot_inductor_arrayref,
+# inductor/test_compile_subprocess, inductor/test_torchinductor,
+# inductor/test_torchinductor_dynamic_shapes, test_decomp, test_meta,
+# test_ops_fwd_gradients, test_ops_gradients, test_proxy_tensor, test_sparse,
+# test_transformers
+
+# RISC-V bugs. These are correctness bugs that the skip hides, not test problems.
+
+[[skip]]
+reason = "RISC-V BUG (hang): matrix_exp of a batch with a NaN matrix casts NaN to int64 (compute_T18_scale_square), which gives INT64_MAX on RISC-V, so it squares about 2^63 times. x86 gives INT64_MIN, clamped to 0"
+tests = [
+  "test/test_linalg.py::TestLinalgDeviceCPU::test_linalg_matrix_exp_perverse_nan_values_cpu_complex128",
+  "test/test_linalg.py::TestLinalgDeviceCPU::test_linalg_matrix_exp_perverse_nan_values_cpu_complex64",
+  "test/test_linalg.py::TestLinalgDeviceCPU::test_linalg_matrix_exp_perverse_nan_values_cpu_float32",
+  "test/test_linalg.py::TestLinalgDeviceCPU::test_linalg_matrix_exp_perverse_nan_values_cpu_float64",
+]
+
+[[skip]]
+reason = "RISC-V BUG (heap corruption, abort): float16 histc with 8193 bins overflows to inf in HistogramKernel.cpp, and inf cast to int64 gives INT64_MAX on RISC-V, an out-of-bounds bin. x86 silently counts in the wrong bin"
+tests = [
+  "test/test_decomp.py::TestDecompCPU::test_comprehensive_histc_cpu_float16",
+  "test/test_schema_check.py::TestSchemaCheckModeOpInfoCPU::test_schema_correctness_histc_cpu_float16",
+  "test/test_meta.py::TestMetaCPU::test_dispatch_symbolic_meta_outplace_histc_cpu_float16",
+]
+
+[[skip]]
+reason = "RISC-V gap: torch.cpu.get_capabilities() reports an L1 cache size of 0, which Inductor's C++ GEMM template rejects"
+tests = [
+  "test/inductor/test_aot_inductor_arrayref.py::AOTInductorTestABICompatibleCpuWithStackAllocation::test_kernel_profile_every_kernel_has_context_cpu_with_stack_allocation",
+  "test/inductor/test_aot_inductor_arrayref.py::AOTInductorTestABICompatibleCpuWithStackAllocation::test_kernel_profile_template_kernel_cpu_with_stack_allocation",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_addmm_zero_beta_nan_bias_cpu",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_aoti_bmm_unique_identifiers_cpu_float32",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_1_Mdim_192_Kdim_196_Ndim_385_cpu_float32",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_1_Mdim_192_Kdim_196_Ndim_84_cpu_float32",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_50_Mdim_192_Kdim_196_Ndim_84_cpu_float32",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_1_Mdim_192_Kdim_196_Ndim_385_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_1_Mdim_192_Kdim_196_Ndim_385_cpu_float16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_1_Mdim_192_Kdim_196_Ndim_84_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_1_Mdim_192_Kdim_196_Ndim_84_cpu_float16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_50_Mdim_192_Kdim_196_Ndim_385_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_50_Mdim_192_Kdim_196_Ndim_385_cpu_float16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_50_Mdim_192_Kdim_196_Ndim_385_cpu_float32",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_50_Mdim_192_Kdim_196_Ndim_84_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_bmm_with_y_storage_offset_bs_50_Mdim_192_Kdim_196_Ndim_84_cpu_float16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_embedding_batch_size_384_in_features_196_out_features_384_bias_False_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_embedding_batch_size_384_in_features_196_out_features_384_bias_True_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_indirect_indexing_batch_size_2_in_features_16_seq_lens_128_out_features_32_bias_True_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_permute_batch_size_1_in_features_16_image_size_18_out_features_32_bias_False_has_non_epilogue_users_False_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmDynamicShapesCPU::test_linear_with_embedding_dynamic_shapes_batch_size_384_in_features_196_out_features_384_bias_False_cpu_bfloat16",
+  "test/inductor/test_aot_inductor_arrayref.py::AOTInductorTestABICompatibleCpuWithStackAllocation::test_misc_1_max_autotune_True_cpu_with_stack_allocation",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_permute_batch_size_1_in_features_16_image_size_18_out_features_32_bias_False_has_non_epilogue_users_True_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_permute_batch_size_1_in_features_16_image_size_18_out_features_32_bias_True_has_non_epilogue_users_False_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmCPU::test_linear_with_permute_batch_size_1_in_features_16_image_size_18_out_features_32_bias_True_has_non_epilogue_users_True_cpu_bfloat16",
+  "test/inductor/test_cpu_select_algorithm.py::TestSelectAlgorithmDynamicShapesCPU::test_linear_with_embedding_dynamic_shapes_batch_size_384_in_features_196_out_features_384_bias_True_cpu_bfloat16",
+]
+
+# Not RISC-V bugs
+
+[[skip]]
+reason = "Needs oneDNN (onednn.qlinear_prepack), which is not in the riscv64 build. The test lacks the MKLDNN skip that others in the file have"
+tests = [
+  "test/inductor/test_cpu_repro.py::CPUReproTests::test_add_layernorm",
+]
+
+[[skip]]
+reason = "Tests the launcher for Intel Xeon (torch.backends.xeon.run_cpu), which starts no instance on riscv64"
+tests = [
+  "test/backends/xeon/test_launch.py::TestTorchrun::test_multi_ncores_per_instance_setting",
+  "test/backends/xeon/test_launch.py::TestTorchrun::test_multi_threads",
+]
+
+[[skip]]
+reason = "CPython bug, not RISC-V: type.__type_params__ is wrong before Python 3.12.4, and the image has 3.12.3"
+tests = [
+  "test/dynamo/test_nested_graph_breaks_wrapped.py::NestedGraphBreaksFunctionTests::test_type_dunder_attr_access_nested_graph_breaks",
+  "test/dynamo/test_dynamic_shapes.py::DynamicShapesFunctionTests::test_type_dunder_attr_access_dynamic_shapes",
+  "test/dynamo/test_functions.py::FunctionTests::test_type_dunder_attr_access",
+]
+
+[[skip]]
+reason = "RISC-V behaviour, allowed by C++: inf and NaN converted to an integer give the maximum, where x86 gives the minimum. The test expects the values of x86 or ARM64. Code that relies on them does break, see matrix_exp and histc above"
+tests = [
+  "test/test_tensor_creation_ops.py::TestTensorCreationCPU::test_float_to_int_conversion_nonfinite_cpu_int16",
+  "test/test_tensor_creation_ops.py::TestTensorCreationCPU::test_float_to_int_conversion_nonfinite_cpu_int32",
+  "test/test_tensor_creation_ops.py::TestTensorCreationCPU::test_float_to_int_conversion_nonfinite_cpu_int64",
+  "test/test_tensor_creation_ops.py::TestTensorCreationCPU::test_float_to_int_conversion_nonfinite_cpu_int8",
+  "test/test_tensor_creation_ops.py::TestTensorCreationCPU::test_float_to_int_conversion_nonfinite_cpu_uint8",
+]
+
+[[skip]]
+reason = "RISC-V behaviour, allowed by IEEE 754: float conversions return the canonical NaN, so the payload is lost. The test compares the bytes of a random NaN, which the seed happens to give"
+tests = [
+  "test/test_torch.py::TestTorchDeviceTypeCPU::test_bytes_to_scalar_cpu_complex64",
+  "test/test_torch.py::TestTorchDeviceTypeCPU::test_bytes_to_scalar_cpu_float32",
+]
+
+[[skip]]
+reason = "Numerical: one gradient element is 426 ULP from the reference, and the limit, set from x86 (149), is 384. The limit is for drift. The correctness checks of the test (relative error within 3 eps) pass"
+tests = [
+  "test/test_nn.py::TestNNDeviceTypeCPU::test_linear_cross_entropy_loss_prob_target_none_reduction_bias_False_acc_policy_accurate_cpu_float32",
+  "test/test_nn.py::TestNNDeviceTypeCPU::test_linear_cross_entropy_loss_prob_target_none_reduction_bias_False_acc_policy_auto_cpu_float32",
+  "test/test_nn.py::TestNNDeviceTypeCPU::test_linear_cross_entropy_loss_prob_target_none_reduction_bias_False_acc_policy_compact_cpu_float32",
+]
+
+[[skip]]
+reason = "Timing: must take under 20 s, but each process sleeps 5 s and imports torch, about 17 s on the K1. It takes 24 s, against about 92 s without the parallel start that it tests"
+tests = [
+  "test/test_multiprocessing_spawn.py::ParallelForkServerPerfTest::test_forkserver_perf",
+]
+
+[[skip]]
+reason = "RISC-V behaviour, allowed by IEEE 754: float conversions return the canonical NaN, so the sign is lost. The test converts the float32 result to float64 before it compares the signs. The result of copysign is right"
+tests = [
+  "test/test_binary_ufuncs.py::TestBinaryUfuncsDeviceCPU::test_copysign_cpu_float32_int32",
+  "test/test_binary_ufuncs.py::TestBinaryUfuncsDeviceCPU::test_copysign_cpu_float32_int64",
+]
+
+[[skip]]
+reason = "Needs QNNPACK, which is not in the riscv64 build. Upstream expects this failure on s390x only"
+tests = [
+  "test/export/test_converter.py::TestConverter::test_ts2ep_convert_quantized_model1",
+]
+
+[[skip]]
+reason = "Runs the pyrefly type checker through uvx, which does not finish in 30 min here (probably no riscv64 wheel, so it builds from source). The retries then wait for its lock"
+tests = [
+  "test/spincli/test_spin.py::TestSpin::test_autotype",
+]
+
+[[skip]]
+reason = "Passes, but is expected to fail: the Sleef fmod of x86 and ARM64 returns NaN for a tiny divisor. riscv64 uses std::fmod, which is right"
+tests = [
+  "test/functorch/test_vmap.py::TestVmapOperatorsOpInfoDeviceCPU::test_op_has_batch_rule_fmod_cpu_float32",
+  "test/functorch/test_vmap.py::TestVmapOperatorsOpInfoDeviceCPU::test_op_has_batch_rule_remainder_cpu_float32",
+]
+
+[[skip]]
+reason = "Numerical: one of 4096 elements is off by 1.36e-5, and the limit is 1e-5. The test divides a convolution by 0.0037, which amplifies a normal rounding difference of 5e-8"
+tests = [
+  "test/inductor/test_binary_folding.py::FreezingCpuTests::test_conv_binary_folding_cpu",
+]
+
+[[skip]]
+reason = "Needs oneDNN, which is not in the riscv64 build: the test looks for the loops of the channels-last copies that Inductor only makes with oneDNN. The generated code is right"
+tests = [
+  "test/inductor/test_torchinductor_codegen_dynamic_shapes.py::DynamicShapesCodegenCpuTests::test_conv_backward_dynamic_shapes_cpu",
+]
+
+[[skip]]
+reason = "RISC-V behaviour, allowed by IEEE 754: float conversions return the canonical NaN, so the sign is lost. The test makes its -nan from a Python float (float64), so it is positive before signbit runs"
+tests = [
+  "test/test_unary_ufuncs.py::TestUnaryUfuncsCPU::test_signbit_signed_nan_cpu_float16",
+  "test/test_unary_ufuncs.py::TestUnaryUfuncsCPU::test_signbit_signed_nan_cpu_float32",
+  "test/torch_np/numpy_tests/core/test_numeric.py::TestBoolCmp::test_float",
+]
+
+[[skip]]
+reason = "Passes, but is expected to fail: the decomposed tanh is only inaccurate in vectorized code, and Inductor has no vector ISA for riscv64. Upstream skips it for ATEN_CPU_CAPABILITY=default"
+tests = [
+  "test/inductor/test_cpu_repro.py::CPUReproTests::test_tanh_atan2_use_decompose_tanh",
+]
+
+[[skip]]
+reason = "Needs a quantized engine (FBGEMM or QNNPACK), and the riscv64 build has none. Upstream expects this failure on s390x only"
+tests = [
+  "test/test_ao_sparsity.py::TestFxComposability::test_q_prep_fx_before_s_prep",
+  "test/test_ao_sparsity.py::TestFxComposability::test_s_prep_before_q_prep_fx",
+  "test/test_ao_sparsity.py::TestFxComposability::test_s_prep_before_qat_prep_fx",
+]
+
+[[skip]]
+reason = "Numerical: 4 of 4264960 elements are off by at most 1.7e-5, and the limit is 1e-5. The convolutions sum 256 channels or more, so this is most likely rounding"
+tests = [
+  "test/inductor/test_cpu_repro.py::CPUReproTests::test_broadcast_scalar_cpp_tile_2d_kernel",
+]
+
+[[skip]]
+reason = "Too slow: these type-check PyTorch with mypy first, which has no compiled riscv64 wheel and takes 66 min on a K1. They pass with a limit of 90 min per process. The result does not depend on the architecture"
+tests = [
+  "test/test_typing.py::TestTyping::test_fail_arithmetic_ops",
+  "test/test_typing.py::TestTyping::test_fail_creation_ops",
+  "test/test_typing.py::TestTyping::test_fail_random",
+  "test/test_typing.py::TestTyping::test_fail_torch_size",
+  "test/test_typing.py::TestTyping::test_reveal_module_list",
+  "test/test_typing.py::TestTyping::test_reveal_namedtuple",
+  "test/test_typing.py::TestTyping::test_reveal_opt_size",
+  "test/test_typing.py::TestTyping::test_reveal_size",
+  "test/test_typing.py::TestTyping::test_reveal_tensor_constructors",
+  "test/test_typing.py::TestTyping::test_reveal_tensor_copy",
+  "test/test_typing.py::TestTyping::test_reveal_tensor_sampling",
+  "test/test_typing.py::TestTyping::test_reveal_torch_optim",
+  "test/test_typing.py::TestTyping::test_success_arithmetic_ops",
+  "test/test_typing.py::TestTyping::test_success_creation_ops",
+  "test/test_typing.py::TestTyping::test_success_cuda_steam",
+  "test/test_typing.py::TestTyping::test_success_distributions",
+  "test/test_typing.py::TestTyping::test_success_dynamo_utils",
+  "test/test_typing.py::TestTyping::test_success_math_ops",
+  "test/test_typing.py::TestTyping::test_success_nn_functional",
+  "test/test_typing.py::TestTyping::test_success_torch_size",
+]

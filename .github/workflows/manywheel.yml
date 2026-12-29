@@ -7,6 +7,11 @@ on:
         description: The git ref to trigger the workflow on
         required: true
         type: string
+      build-runners:
+        description: Label of the runners to build on
+        required: false
+        type: string
+        default: ubuntu-24.04-riscv
 
 run-name: manywheel - ${{ inputs.ref }}
 
@@ -88,7 +93,7 @@ jobs:
 
   linux-riscv64-binary-manywheel:
     name: linux-riscv64-binary-manywheel
-    runs-on: ubuntu-24.04-riscv
+    runs-on: ${{ inputs.build-runners }}
     timeout-minutes: 1440 # 24h
     strategy:
       fail-fast: false
